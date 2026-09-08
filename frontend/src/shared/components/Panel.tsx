@@ -1,0 +1,35 @@
+import type { HTMLAttributes } from "react";
+
+import { cn } from "@/shared/lib/cn";
+
+interface PanelProps extends HTMLAttributes<HTMLElement> {
+  as?: "section" | "div" | "article";
+}
+
+export function Panel({
+  as: Component = "section",
+  className,
+  ...props
+}: PanelProps) {
+  return (
+    <Component
+      className={cn("border border-border bg-panel p-5", className)}
+      {...props}
+    />
+  );
+}
+
+export function PanelTitle({
+  className,
+  ...props
+}: HTMLAttributes<HTMLHeadingElement>) {
+  return (
+    <h2
+      className={cn(
+        "font-serif text-xl font-semibold tracking-tight text-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}

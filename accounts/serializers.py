@@ -10,12 +10,13 @@ class MeSerializer(serializers.ModelSerializer):
     Отдаёт фронту не только "кто я", но и сразу готовые флаги прав —
     чтобы React/Vue не дублировал логику уровней статуса у себя,
     а просто прятал/показывал разделы меню по этим булевым полям.
+
+    Безопасная версия: если у пользователя нет связанной Person-карточки,
+    сериализатор должен не падать с 500, а вернуть null-поля.
     """
-    full_name = serializers.CharField(source='person.full_name', default=None, read_only=True)
-    current_status = serializers.CharField(source='person.current_status', default=None, read_only=True)
-    current_status_display = serializers.CharField(
-        source='person.get_current_status_display', default=None, read_only=True,
-    )
+    full_name = serializers.SerializerMethodField()
+    current_status = serializers.SerializerMethodField()
+    current_status_display = serializers.SerializerMethodField()
 
     is_staff_level = serializers.SerializerMethodField()
     is_consultant_or_above = serializers.SerializerMethodField()
@@ -28,6 +29,23 @@ class MeSerializer(serializers.ModelSerializer):
             'can_accept_tasks', 'is_superuser',
             'is_staff_level', 'is_consultant_or_above', 'is_admin_or_chief',
         )
+
+    def _person(self, obj):
+        return getattr(obj, 'person', None)
+
+    def get_full_name(self, obj):
+        person = self._person(obj)
+        return person.full_name if person else None
+
+    def get_current_status(self, obj):
+        person = self._person(obj)
+        return person.current_status if person else None
+
+    def get_current_status_display(self, obj):
+        person = self._person(obj)
+        if not person:
+            return None
+        return person.get_current_status_display()
 
     def get_is_staff_level(self, obj):
         return obj.is_superuser or is_staff_level(obj)

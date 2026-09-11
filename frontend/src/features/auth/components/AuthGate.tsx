@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
@@ -18,7 +18,7 @@ export function AuthGate({ children }: AuthGateProps) {
   const router = useRouter();
   const pathname = usePathname();
   const queryClient = useQueryClient();
-  const isLogin = pathname === "/login";
+  const isLogin = pathname === "/login" || pathname === "/login/";
 
   useEffect(() => {
     if (!tokens.access && !isLogin) {
@@ -43,7 +43,7 @@ export function AuthGate({ children }: AuthGateProps) {
   if (!tokens.access && !isLogin) {
     return (
       <p className="p-8 text-sm text-muted-foreground" role="status">
-        Перенаправление к входу…
+        РџРµСЂРµРЅР°РїСЂР°РІР»РµРЅРёРµ Рє РІС…РѕРґСѓвЂ¦
       </p>
     );
   }
@@ -51,7 +51,7 @@ export function AuthGate({ children }: AuthGateProps) {
   if (tokens.access && !isLogin && me.isPending) {
     return (
       <p className="p-8 text-sm text-muted-foreground" role="status">
-        Проверяем сессию…
+        РџСЂРѕРІРµСЂСЏРµРј СЃРµСЃСЃРёСЋвЂ¦
       </p>
     );
   }
@@ -59,7 +59,7 @@ export function AuthGate({ children }: AuthGateProps) {
   if (tokens.access && !isLogin && me.isError) {
     return (
       <p className="p-8 text-sm text-muted-foreground" role="status">
-        Сессия истекла. Перенаправление к входу…
+        РЎРµСЃСЃРёСЏ РёСЃС‚РµРєР»Р°. РџРµСЂРµРЅР°РїСЂР°РІР»РµРЅРёРµ Рє РІС…РѕРґСѓвЂ¦
       </p>
     );
   }

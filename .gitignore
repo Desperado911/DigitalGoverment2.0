@@ -15,6 +15,10 @@ db.sqlite3-journal
 media/
 staticfiles/
 
+# Node / Next.js frontend
+frontend/node_modules/
+frontend/.next/
+
 # Env / secrets
 .env
 *.env

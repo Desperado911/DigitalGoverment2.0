@@ -44,6 +44,13 @@ python manage.py migrate
 # Запустить сервер
 python manage.py runserver
 
+# Фронтенд (из папки frontend/) — Next.js на http://localhost:3000
+# Проксирует /api/* на Django, поэтому бэкенд должен быть запущен отдельно.
+cd frontend
+npm install
+npm run dev
+
+
 # Зайти в интерактивную консоль Django (проверить модели руками)
 python manage.py shell
 

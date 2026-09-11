@@ -136,7 +136,8 @@ SIMPLE_JWT = {
 
 # На этапе разработки фронт может крутиться на другом порту (Vite/CRA).
 CORS_ALLOWED_ORIGINS = os.environ.get(
-    'CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://localhost:3000'
+    'CORS_ALLOWED_ORIGINS',
+    'http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000'
 ).split(',')
 
 # AUTH_USER_MODEL укажем на шаге 2, когда появится приложение people

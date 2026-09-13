@@ -1,8 +1,8 @@
 from django.contrib import admin
 
-from access.admin_mixins import ConsultantLevelAdminMixin, StaffLevelAdminMixin
+from .models import AIDynamics, JournalEntry, Resident, Task, TaskStatusHistory
 
-from .models import AIDynamics, JournalEntry, Resident, Task
+from access.admin_mixins import ConsultantLevelAdminMixin, StaffLevelAdminMixin
 
 
 class TaskInline(admin.TabularInline):
@@ -79,3 +79,10 @@ class AIDynamicsAdmin(ConsultantLevelAdminMixin, admin.ModelAdmin):
     list_filter = ('dynamics_status',)
     search_fields = ('resident__person__full_name',)
     autocomplete_fields = ('resident',)
+
+@admin.register(TaskStatusHistory)
+class TaskStatusHistoryAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
+    list_display = ('task', 'from_status', 'to_status', 'changed_by', 'changed_at')
+    list_filter = ('to_status',)
+    search_fields = ('task__title',)
+    autocomplete_fields = ('task', 'changed_by')

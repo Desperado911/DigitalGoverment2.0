@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import AIDynamics, JournalEntry, Resident, Task
+from .models import AIDynamics, JournalEntry, Resident, Task, TaskStatusHistory
 
 
 class ResidentSerializer(serializers.ModelSerializer):
@@ -20,9 +20,25 @@ class TaskSerializer(serializers.ModelSerializer):
         model = Task
         fields = (
             'id', 'resident', 'resident_name', 'title', 'issue_date',
+            'due_date', 'assigned_to', 'review_comment',
             'status', 'status_display', 'created_by',
         )
         read_only_fields = ('created_by',)
+
+
+class TaskStatusHistorySerializer(serializers.ModelSerializer):
+    from_status_display = serializers.CharField(source='get_from_status_display', read_only=True)
+    to_status_display = serializers.CharField(source='get_to_status_display', read_only=True)
+    changed_by_name = serializers.CharField(source='changed_by.get_full_name', read_only=True)
+
+    class Meta:
+        model = TaskStatusHistory
+        fields = (
+            'id', 'task', 'from_status', 'from_status_display',
+            'to_status', 'to_status_display', 'changed_by', 'changed_by_name',
+            'changed_at', 'comment',
+        )
+
 
 
 class JournalEntrySerializer(serializers.ModelSerializer):

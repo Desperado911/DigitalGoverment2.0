@@ -48,7 +48,7 @@ class Task(models.Model):
         verbose_name='Резидент',
     )
     title = models.CharField('Название задания', max_length=255)
-    issue_date = models.DateField('Дата выдачи', default=timezone.now)
+    issue_date = models.DateField('Дата выдачи', default=timezone.localdate)
     status = models.CharField(
         'Статус задания', max_length=16,
         choices=TaskStatus.choices, default=TaskStatus.ISSUED,
@@ -57,6 +57,20 @@ class Task(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='created_tasks', verbose_name='Кто выдал',
     )
+    due_date = models.DateField('Срок выполнения', null=True, blank=True)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='assigned_tasks', verbose_name='Ответственный за проверку',
+    )
+    review_comment = models.TextField('Комментарий при проверке', blank=True, default='')
+
+    ALLOWED_TRANSITIONS = {
+        TaskStatus.ISSUED: [TaskStatus.IN_PROGRESS],
+        TaskStatus.IN_PROGRESS: [TaskStatus.SUBMITTED],
+        TaskStatus.SUBMITTED: [TaskStatus.ACCEPTED, TaskStatus.REJECTED],
+        TaskStatus.REJECTED: [TaskStatus.IN_PROGRESS],
+        TaskStatus.ACCEPTED: [],
+    }
 
     class Meta:
         verbose_name = 'Задание'
@@ -65,6 +79,37 @@ class Task(models.Model):
 
     def __str__(self):
         return f'{self.title} — {self.resident.person.full_name}'
+
+    def can_transition_to(self, new_status):
+        return new_status in self.ALLOWED_TRANSITIONS.get(self.status, [])
+
+
+class TaskStatusHistory(models.Model):
+    task = models.ForeignKey(
+        Task, on_delete=models.CASCADE, related_name='status_history',
+        verbose_name='Задание',
+    )
+    from_status = models.CharField(
+        'Исходный статус', max_length=16, choices=Task.TaskStatus.choices, null=True, blank=True,
+    )
+    to_status = models.CharField(
+        'Новый статус', max_length=16, choices=Task.TaskStatus.choices,
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        verbose_name='Кто изменил',
+    )
+    changed_at = models.DateTimeField('Дата и время изменения', auto_now_add=True)
+    comment = models.TextField('Комментарий', blank=True, default='')
+
+    class Meta:
+        verbose_name = 'История статуса задания'
+        verbose_name_plural = 'История статусов заданий'
+        ordering = ['-changed_at']
+
+    def __str__(self):
+        return f'{self.task.title}: {self.from_status} -> {self.to_status}'
+
 
 
 class JournalEntry(models.Model):

@@ -11,3 +11,16 @@ const labels: Record<string, string> = {
 export function personStatusLabel(status: string): string {
   return labels[status] ?? status;
 }
+
+const taskLabels: Record<string, string> = {
+  issued: "Выдано",
+  in_progress: "В работу",
+  submitted: "На проверку",
+  accepted: "Принять",
+  rejected: "Отклонить",
+};
+
+export function taskStatusLabel(status: string): string {
+  return taskLabels[status] ?? status;
+}
+

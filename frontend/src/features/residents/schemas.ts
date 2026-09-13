@@ -26,12 +26,30 @@ export const taskSchema = z.object({
   resident_name: z.string(),
   title: z.string(),
   issue_date: z.string(),
+  due_date: z.string().nullable(),
   status: taskStatusSchema,
   status_display: z.string(),
   created_by: z.number().nullable(),
+  assigned_to: z.number().nullable(),
+  review_comment: z.string(),
 });
 
 export type Task = z.infer<typeof taskSchema>;
+
+export const taskStatusHistorySchema = z.object({
+  id: z.number(),
+  task: z.number(),
+  from_status: taskStatusSchema.nullable(),
+  from_status_display: z.string().nullable(),
+  to_status: taskStatusSchema,
+  to_status_display: z.string(),
+  changed_by: z.number().nullable(),
+  changed_by_name: z.string(),
+  changed_at: z.string(),
+  comment: z.string(),
+});
+
+export type TaskStatusHistoryRecord = z.infer<typeof taskStatusHistorySchema>;
 
 export const dynamicsStatusSchema = z.enum([
   "stable",

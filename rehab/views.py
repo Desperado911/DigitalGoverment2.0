@@ -1,12 +1,19 @@
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from access.permissions import IsAdminOrChief, IsConsultantOrAbove, IsStaffLevel
 
-from .models import AIDynamics, JournalEntry, Resident, Task, TaskStatusHistory
+from .models import (
+    AIDynamics, JournalEntry, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
+    TaskStatusHistory, TechNote,
+)
 from .serializers import (
-    AIDynamicsSerializer, JournalEntrySerializer, ResidentSerializer, TaskSerializer,
-    TaskStatusHistorySerializer,
+    AIDynamicsSerializer, JournalEntrySerializer, ResidentCreateSerializer, ResidentFunctionSerializer,
+    ResidentSerializer, ResidentUpdateSerializer, TaskAcceptanceRecordSerializer, TaskSerializer,
+    TaskStatusHistorySerializer, TechNoteSerializer,
 )
 
 
@@ -14,6 +21,13 @@ class ResidentViewSet(viewsets.ModelViewSet):
     """Волонтёр и выше — видят и работают. Удаляют только админ/начальники."""
     queryset = Resident.objects.select_related('person', 'curator')
     serializer_class = ResidentSerializer
+
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return ResidentCreateSerializer
+        if self.action in ('update', 'partial_update'):
+            return ResidentUpdateSerializer
+        return ResidentSerializer
 
     def get_permissions(self):
         if self.action == 'destroy':
@@ -38,30 +52,20 @@ class TaskViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-
-        old_status = instance.status
-        new_status = serializer.validated_data.get('status')
-
-        if new_status is not None and new_status != old_status:
-            if not instance.can_transition_to(new_status):
-                return Response(
-                    {'status': f'Недопустимый переход статуса: из {old_status} в {new_status}'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            self.perform_update(serializer)
-            comment = serializer.validated_data.get('review_comment') or request.data.get('review_comment', '')
-            changed_by = request.user if request.user and request.user.is_authenticated else None
-            TaskStatusHistory.objects.create(
-                task=instance,
-                from_status=old_status,
-                to_status=new_status,
-                changed_by=changed_by,
-                comment=comment,
-            )
-        else:
-            self.perform_update(serializer)
-
+        self.perform_update(serializer)
         return Response(serializer.data)
+
+
+class TaskAcceptanceRecordViewSet(viewsets.ModelViewSet):
+    serializer_class = TaskAcceptanceRecordSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        queryset = TaskAcceptanceRecord.objects.select_related('task').order_by('-created_at', '-id')
+        task_id = self.request.query_params.get('task')
+        if task_id:
+            queryset = queryset.filter(task_id=task_id)
+        return queryset
 
 
 
@@ -95,4 +99,69 @@ class TaskStatusHistoryViewSet(viewsets.ReadOnlyModelViewSet):
         if task_id:
             queryset = queryset.filter(task_id=task_id)
         return queryset
+
+
+class ResidentFunctionViewSet(viewsets.ModelViewSet):
+    queryset = ResidentFunction.objects.select_related('resident__person').all()
+    serializer_class = ResidentFunctionSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        resident_id = self.request.query_params.get('resident')
+        if resident_id:
+            queryset = queryset.filter(resident_id=resident_id)
+        return queryset
+
+
+class TechNoteViewSet(viewsets.ModelViewSet):
+    serializer_class = TechNoteSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        today = timezone.localdate()
+        # Show all notes where date <= today and is_done=False, OR date == today
+        return TechNote.objects.filter(
+            Q(date__lte=today, is_done=False) | Q(date=today)
+        ).select_related('created_by').order_by('-date', '-created_at')
+
+    def perform_create(self, serializer):
+        serializer.save(
+            created_by=self.request.user if self.request.user and self.request.user.is_authenticated else None
+        )
+
+
+class DashboardSummaryView(APIView):
+    permission_classes = [IsStaffLevel]
+
+    def get(self, request):
+        residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').all()
+        result = []
+        for res in residents:
+            tasks_list = list(res.tasks.all())
+            tasks_list.sort(key=lambda t: (t.issue_date, t.id), reverse=True)
+            latest_task = tasks_list[0] if tasks_list else None
+
+            funcs_list = list(res.functions.all())
+            funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
+            active_func = next((f for f in funcs_list if f.date_removed is None), None)
+            current_func = active_func or (funcs_list[0] if funcs_list else None)
+
+            func_period = None
+            if current_func:
+                start_str = current_func.date_received.strftime('%Y-%m-%d')
+                end_str = current_func.date_removed.strftime('%Y-%m-%d') if current_func.date_removed else 'н.в.'
+                func_period = f'{start_str} — {end_str}'
+
+            result.append({
+                'id': res.id,
+                'full_name': res.person.full_name,
+                'admission_date': res.admission_date,
+                'latest_task_title': latest_task.title if latest_task else None,
+                'latest_task_date': latest_task.issue_date if latest_task else None,
+                'function': current_func.name if current_func else None,
+                'function_period': func_period,
+                'notes': res.notes or '',
+            })
+        return Response(result)
 

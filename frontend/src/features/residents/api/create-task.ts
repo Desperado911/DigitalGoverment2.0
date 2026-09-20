@@ -5,6 +5,11 @@ interface CreateTaskPayload {
   resident: number;
   title: string;
   due_date?: string;
+  sphere?: string;
+  example_numbers?: string;
+  accepted_by?: string;
+  accepted_date?: string;
+  comment?: string;
 }
 
 export async function createTask(data: CreateTaskPayload): Promise<Task> {

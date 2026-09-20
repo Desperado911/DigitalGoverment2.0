@@ -14,10 +14,8 @@ export function personStatusLabel(status: string): string {
 
 const taskLabels: Record<string, string> = {
   issued: "Выдано",
-  in_progress: "В работу",
-  submitted: "На проверку",
-  accepted: "Принять",
-  rejected: "Отклонить",
+  in_progress: "В процессе",
+  closed: "Закрыто",
 };
 
 export function taskStatusLabel(status: string): string {

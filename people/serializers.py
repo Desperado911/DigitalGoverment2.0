@@ -21,7 +21,7 @@ class PersonSerializer(serializers.ModelSerializer):
     class Meta:
         model = Person
         fields = (
-            'id', 'full_name', 'phone', 'email', 'birth_date',
+            'id', 'full_name', 'phone', 'email', 'birth_date', 'iin', 'id_number',
             'current_status', 'current_status_display', 'created_at',
         )
         read_only_fields = ('current_status', 'created_at')

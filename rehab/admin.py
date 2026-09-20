@@ -1,6 +1,9 @@
 from django.contrib import admin
 
-from .models import AIDynamics, JournalEntry, Resident, Task, TaskStatusHistory
+from .models import (
+    AIDynamics, JournalEntry, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
+    TaskStatusHistory, TechNote,
+)
 
 from access.admin_mixins import ConsultantLevelAdminMixin, StaffLevelAdminMixin
 
@@ -33,16 +36,10 @@ class ResidentAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
     inlines = [TaskInline, AIDynamicsInline]
 
 
-class JournalEntryInline(admin.TabularInline):
-    model = JournalEntry
+class TaskAcceptanceRecordInline(admin.TabularInline):
+    model = TaskAcceptanceRecord
     extra = 0
-    fields = ('sphere', 'accepted_by', 'acceptance_date', 'submission_status')
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == 'accepted_by':
-            from accounts.models import User
-            kwargs['queryset'] = User.objects.filter(can_accept_tasks=True)
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+    fields = ('sphere', 'example_numbers', 'accepted_by', 'accepted_date', 'status', 'comment')
 
 
 @admin.register(Task)
@@ -51,7 +48,16 @@ class TaskAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
     list_filter = ('status',)
     search_fields = ('title', 'resident__person__full_name')
     autocomplete_fields = ('resident', 'created_by')
-    inlines = [JournalEntryInline]
+    fields = ('resident', 'title', 'status', 'issue_date', 'due_date', 'created_by')
+    inlines = [TaskAcceptanceRecordInline]
+
+
+@admin.register(TaskAcceptanceRecord)
+class TaskAcceptanceRecordAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
+    list_display = ('task', 'sphere', 'accepted_by', 'accepted_date', 'status', 'created_at')
+    list_filter = ('status',)
+    search_fields = ('task__title', 'sphere', 'accepted_by')
+    autocomplete_fields = ('task',)
 
 
 @admin.register(JournalEntry)
@@ -86,3 +92,18 @@ class TaskStatusHistoryAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
     list_filter = ('to_status',)
     search_fields = ('task__title',)
     autocomplete_fields = ('task', 'changed_by')
+
+
+@admin.register(TechNote)
+class TechNoteAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
+    list_display = ('date', 'original_date', 'is_done', 'text', 'created_by', 'created_at')
+    list_filter = ('is_done', 'date')
+    search_fields = ('text',)
+    autocomplete_fields = ('created_by',)
+
+
+@admin.register(ResidentFunction)
+class ResidentFunctionAdmin(StaffLevelAdminMixin, admin.ModelAdmin):
+    list_display = ('name', 'resident', 'date_received', 'date_removed', 'comment')
+    search_fields = ('name', 'resident__person__full_name')
+    autocomplete_fields = ('resident',)

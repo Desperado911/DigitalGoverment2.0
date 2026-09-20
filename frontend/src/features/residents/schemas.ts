@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const residentSchema = z.object({
   id: z.number(),
-  person: z.number(),
+  person: z.union([z.number(), z.record(z.string(), z.unknown())]),
   full_name: z.string(),
   current_status: z.string(),
   admission_date: z.string(),
@@ -12,12 +12,57 @@ export const residentSchema = z.object({
 
 export type Resident = z.infer<typeof residentSchema>;
 
+export interface CreateResidentPayload {
+  full_name: string;
+  birth_date: string;
+  admission_date: string;
+  phone?: string;
+  iin?: string;
+  id_number?: string;
+  notes?: string;
+}
+
+export interface UpdateResidentPayload {
+  full_name?: string;
+  birth_date?: string;
+  admission_date?: string;
+  phone?: string;
+  iin?: string;
+  id_number?: string;
+  notes?: string;
+}
+
+export const residentFunctionSchema = z.object({
+  id: z.number(),
+  resident: z.number(),
+  resident_name: z.string(),
+  name: z.string(),
+  date_received: z.string(),
+  date_removed: z.string().nullable(),
+  comment: z.string(),
+  created_at: z.string(),
+});
+
+export type ResidentFunctionRecord = z.infer<typeof residentFunctionSchema>;
+
+export interface CreateResidentFunctionPayload {
+  resident: number;
+  name: string;
+  date_received: string;
+  comment?: string;
+}
+
+export interface UpdateResidentFunctionPayload {
+  name?: string;
+  date_received?: string;
+  date_removed?: string | null;
+  comment?: string;
+}
+
 export const taskStatusSchema = z.enum([
   "issued",
   "in_progress",
-  "submitted",
-  "accepted",
-  "rejected",
+  "closed",
 ]);
 
 export const taskSchema = z.object({
@@ -30,11 +75,51 @@ export const taskSchema = z.object({
   status: taskStatusSchema,
   status_display: z.string(),
   created_by: z.number().nullable(),
-  assigned_to: z.number().nullable(),
-  review_comment: z.string(),
 });
 
 export type Task = z.infer<typeof taskSchema>;
+
+export const acceptanceStatusSchema = z.enum([
+  "pending",
+  "accepted",
+  "rejected",
+]);
+
+export type AcceptanceStatus = z.infer<typeof acceptanceStatusSchema>;
+
+export const taskAcceptanceRecordSchema = z.object({
+  id: z.number(),
+  task: z.number(),
+  sphere: z.string(),
+  example_numbers: z.string(),
+  accepted_by: z.string(),
+  accepted_date: z.string().nullable(),
+  status: acceptanceStatusSchema,
+  status_display: z.string(),
+  comment: z.string(),
+  created_at: z.string(),
+});
+
+export type TaskAcceptanceRecord = z.infer<typeof taskAcceptanceRecordSchema>;
+
+export interface CreateTaskAcceptanceRecordPayload {
+  task: number;
+  sphere?: string;
+  example_numbers?: string;
+  accepted_by?: string;
+  accepted_date?: string | null;
+  status?: AcceptanceStatus;
+  comment?: string;
+}
+
+export interface UpdateTaskAcceptanceRecordPayload {
+  sphere?: string;
+  example_numbers?: string;
+  accepted_by?: string;
+  accepted_date?: string | null;
+  status?: AcceptanceStatus;
+  comment?: string;
+}
 
 export const taskStatusHistorySchema = z.object({
   id: z.number(),

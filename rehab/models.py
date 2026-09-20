@@ -20,7 +20,7 @@ class Resident(models.Model):
         Person, on_delete=models.CASCADE, related_name='resident_profile',
         verbose_name='Человек',
     )
-    admission_date = models.DateField('Дата поступления', default=timezone.now)
+    admission_date = models.DateField('Дата поступления', default=timezone.localdate)
     curator = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='curated_residents', verbose_name='Основной куратор',
@@ -38,10 +38,8 @@ class Resident(models.Model):
 class Task(models.Model):
     class TaskStatus(models.TextChoices):
         ISSUED = 'issued', 'Выдано'
-        IN_PROGRESS = 'in_progress', 'В работе'
-        SUBMITTED = 'submitted', 'Сдано на проверку'
-        ACCEPTED = 'accepted', 'Принято'
-        REJECTED = 'rejected', 'Отклонено'
+        IN_PROGRESS = 'in_progress', 'В процессе'
+        CLOSED = 'closed', 'Закрыто'
 
     resident = models.ForeignKey(
         Resident, on_delete=models.CASCADE, related_name='tasks',
@@ -58,19 +56,6 @@ class Task(models.Model):
         related_name='created_tasks', verbose_name='Кто выдал',
     )
     due_date = models.DateField('Срок выполнения', null=True, blank=True)
-    assigned_to = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='assigned_tasks', verbose_name='Ответственный за проверку',
-    )
-    review_comment = models.TextField('Комментарий при проверке', blank=True, default='')
-
-    ALLOWED_TRANSITIONS = {
-        TaskStatus.ISSUED: [TaskStatus.IN_PROGRESS],
-        TaskStatus.IN_PROGRESS: [TaskStatus.SUBMITTED],
-        TaskStatus.SUBMITTED: [TaskStatus.ACCEPTED, TaskStatus.REJECTED],
-        TaskStatus.REJECTED: [TaskStatus.IN_PROGRESS],
-        TaskStatus.ACCEPTED: [],
-    }
 
     class Meta:
         verbose_name = 'Задание'
@@ -80,8 +65,35 @@ class Task(models.Model):
     def __str__(self):
         return f'{self.title} — {self.resident.person.full_name}'
 
-    def can_transition_to(self, new_status):
-        return new_status in self.ALLOWED_TRANSITIONS.get(self.status, [])
+
+class TaskAcceptanceRecord(models.Model):
+    class AcceptanceStatus(models.TextChoices):
+        PENDING = 'pending', 'На проверке'
+        ACCEPTED = 'accepted', 'Принято'
+        REJECTED = 'rejected', 'Не принято'
+
+    task = models.ForeignKey(
+        Task, on_delete=models.CASCADE, related_name='acceptance_records',
+        verbose_name='Задание',
+    )
+    sphere = models.CharField('Сфера', max_length=255, blank=True, default='')
+    example_numbers = models.CharField('Номера примеров', max_length=255, blank=True, default='')
+    accepted_by = models.CharField('Кто принял', max_length=255, blank=True, default='')
+    accepted_date = models.DateField('Дата принятия', null=True, blank=True)
+    status = models.CharField(
+        'Статус сдачи', max_length=20,
+        choices=AcceptanceStatus.choices, default=AcceptanceStatus.PENDING,
+    )
+    comment = models.TextField('Комментарий', blank=True, default='')
+    created_at = models.DateTimeField('Создано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Запись журнала принятия'
+        verbose_name_plural = 'Журнал принятия'
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'{self.task.title} — {self.get_status_display()}'
 
 
 class TaskStatusHistory(models.Model):
@@ -187,3 +199,49 @@ class AIDynamics(models.Model):
 
     def __str__(self):
         return f'{self.resident.person.full_name} — {self.assessment_date}'
+
+
+class ResidentFunction(models.Model):
+    resident = models.ForeignKey(
+        Resident, on_delete=models.CASCADE, related_name='functions',
+        verbose_name='Резидент',
+    )
+    name = models.CharField('Название функции', max_length=255)
+    date_received = models.DateField('Дата получения', default=timezone.localdate)
+    date_removed = models.DateField('Дата снятия', null=True, blank=True)
+    comment = models.TextField('Примечание', blank=True, default='')
+
+    created_at = models.DateTimeField('Создано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Функция резидента'
+        verbose_name_plural = 'Функции резидентов'
+        ordering = ['-date_received', '-id']
+
+    def __str__(self):
+        return f'{self.name} — {self.resident.person.full_name}'
+
+
+class TechNote(models.Model):
+    date = models.DateField('Дата', default=timezone.localdate)
+    original_date = models.DateField('Первоначальная дата', null=True, blank=True)
+    text = models.TextField('Текст записи')
+    is_done = models.BooleanField('Выполнено', default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='tech_notes', verbose_name='Кто добавил',
+    )
+    created_at = models.DateTimeField('Создано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Запись тех. информации'
+        verbose_name_plural = 'Журнал передач смен (Тех. информация)'
+        ordering = ['-date', '-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.original_date:
+            self.original_date = self.date or timezone.localdate()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.date}: {self.text[:30]}'

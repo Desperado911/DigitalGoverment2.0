@@ -11,20 +11,25 @@ import { Panel, PanelTitle } from "@/shared/components/Panel";
 import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
 
+import { EditResidentForm } from "./EditResidentForm";
 import { DynamicsChart } from "./DynamicsChart";
 import { DynamicsStatusMark } from "./DynamicsStatusMark";
-import { getAllowedTransitions } from "../allowed-transitions";
+import { TaskItemRow } from "./TaskItemRow";
 import { createTask } from "../api/create-task";
-import { listTaskStatusHistory } from "../api/list-task-status-history";
-import { updateTaskStatus } from "../api/update-task-status";
+import {
+  createResidentFunction,
+  deleteResidentFunction,
+  listResidentFunctions,
+  updateResidentFunction,
+} from "../api/resident-functions";
 import {
   useDynamicsList,
   useResident,
   useTaskList,
 } from "../hooks/useResidentQueries";
 import { residentKeys } from "../queries";
-import type { Task } from "../schemas";
-import { personStatusLabel, taskStatusLabel } from "../status-labels";
+import type { ResidentFunctionRecord, Task } from "../schemas";
+import { personStatusLabel } from "../status-labels";
 
 interface ResidentDetailScreenProps {
   residentId: number;
@@ -40,19 +45,57 @@ export function ResidentDetailScreen({
   const tasks = useTaskList();
   const dynamics = useDynamicsList(canSeeDynamics);
 
-  const [reviewingTaskId, setReviewingTaskId] = useState<number | null>(null);
-  const [reviewComment, setReviewComment] = useState("");
+  const residentFunctions = useQuery({
+    queryKey: ["resident-functions", residentId],
+    queryFn: () => listResidentFunctions(residentId),
+  });
+
+  const [activeTab, setActiveTab] = useState<"tasks" | "dynamics" | "functions" | null>("tasks");
+  const [isEditing, setIsEditing] = useState(false);
 
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDueDate, setNewTaskDueDate] = useState("");
 
-  const [historyTaskId, setHistoryTaskId] = useState<number | null>(null);
+  const [isCreatingFunction, setIsCreatingFunction] = useState(false);
+  const [newFuncName, setNewFuncName] = useState("");
+  const [newFuncDateReceived, setNewFuncDateReceived] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+  const [newFuncComment, setNewFuncComment] = useState("");
 
-  const taskHistory = useQuery({
-    queryKey: ["task-status-history", historyTaskId],
-    queryFn: () => listTaskStatusHistory(historyTaskId as number),
-    enabled: historyTaskId !== null,
+  const createFunctionMutation = useMutation({
+    mutationFn: () =>
+      createResidentFunction({
+        resident: residentId,
+        name: newFuncName.trim(),
+        date_received: newFuncDateReceived,
+        ...(newFuncComment.trim() ? { comment: newFuncComment.trim() } : {}),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["resident-functions", residentId] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      setIsCreatingFunction(false);
+      setNewFuncName("");
+      setNewFuncComment("");
+    },
+  });
+
+  const updateFunctionMutation = useMutation({
+    mutationFn: ({ id, date_removed }: { id: number; date_removed: string | null }) =>
+      updateResidentFunction(id, { date_removed }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["resident-functions", residentId] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    },
+  });
+
+  const deleteFunctionMutation = useMutation({
+    mutationFn: (id: number) => deleteResidentFunction(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["resident-functions", residentId] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    },
   });
 
   const createTaskMutation = useMutation({
@@ -70,22 +113,6 @@ export function ResidentDetailScreen({
     },
   });
 
-  const updateStatusMutation = useMutation({
-    mutationFn: ({
-      taskId,
-      status,
-      reviewComment,
-    }: {
-      taskId: number;
-      status: string;
-      reviewComment?: string;
-    }) => updateTaskStatus(taskId, status, reviewComment),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: residentKeys.tasks() });
-      queryClient.invalidateQueries({ queryKey: ["task-status-history"] });
-    },
-  });
-
   const residentTasks = (tasks.data ?? []).filter(
     (task) => task.resident === residentId,
   );
@@ -93,6 +120,11 @@ export function ResidentDetailScreen({
     .filter((record) => record.resident === residentId)
     .sort((a, b) => a.assessment_date.localeCompare(b.assessment_date));
   const latest = residentDynamics.at(-1);
+
+  const personObj =
+    resident.data && typeof resident.data.person === "object" && resident.data.person !== null
+      ? (resident.data.person as Record<string, unknown>)
+      : {};
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,242 +136,208 @@ export function ResidentDetailScreen({
       </p>
 
       <Panel>
-        <PanelTitle>Карточка резидента</PanelTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <PanelTitle>Карточка резидента</PanelTitle>
+          {resident.data && !isEditing ? (
+            <Button
+              variant="secondary"
+              className="px-3 py-1.5 text-xs font-medium"
+              onClick={() => setIsEditing(true)}
+            >
+              Редактировать
+            </Button>
+          ) : null}
+        </div>
         <FetchState isPending={resident.isPending} error={resident.error}>
           {resident.data ? (
-            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-muted-foreground">ФИО</dt>
-                <dd>{resident.data.full_name}</dd>
+            isEditing ? (
+              <div className="mt-4">
+                <EditResidentForm
+                  resident={resident.data}
+                  onSuccess={() => setIsEditing(false)}
+                  onCancel={() => setIsEditing(false)}
+                />
               </div>
-              <div>
-                <dt className="text-muted-foreground">Статус</dt>
-                <dd>{personStatusLabel(resident.data.current_status)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Дата поступления</dt>
-                <dd>{formatDate(resident.data.admission_date)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Заметки</dt>
-                <dd className="whitespace-pre-wrap">
-                  {resident.data.notes || "—"}
-                </dd>
-              </div>
-            </dl>
+            ) : (
+              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-muted-foreground">ФИО</dt>
+                  <dd>{resident.data.full_name}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Статус</dt>
+                  <dd>{personStatusLabel(resident.data.current_status)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Телефон</dt>
+                  <dd>{(personObj.phone as string) || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Дата рождения</dt>
+                  <dd>
+                    {personObj.birth_date
+                      ? formatDate(personObj.birth_date as string)
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">ИИН</dt>
+                  <dd>{(personObj.iin as string) || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Номер удостоверения</dt>
+                  <dd>{(personObj.id_number as string) || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Дата поступления</dt>
+                  <dd>{formatDate(resident.data.admission_date)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Заметки</dt>
+                  <dd className="whitespace-pre-wrap">
+                    {resident.data.notes || "—"}
+                  </dd>
+                </div>
+              </dl>
+            )
           ) : null}
         </FetchState>
       </Panel>
 
-      <Panel>
-        <PanelTitle>Задания</PanelTitle>
-        <div className="mt-4">
-          <div className="mb-4">
-            {isCreatingTask ? (
-              <div className="flex flex-col gap-2 rounded border border-border p-3">
-                <TextField
-                  placeholder="Название задания"
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                />
-                <TextField
-                  type="date"
-                  placeholder="Срок (необязательно)"
-                  value={newTaskDueDate}
-                  onChange={(e) => setNewTaskDueDate(e.target.value)}
-                />
-                {createTaskMutation.error ? (
-                  <p className="text-sm text-risk" role="alert">
-                    {createTaskMutation.error.message}
-                  </p>
-                ) : null}
-                <div className="flex gap-2">
-                  <Button
-                    variant="secondary"
-                    className="px-2 py-1 text-xs"
-                    disabled={createTaskMutation.isPending || !newTaskTitle.trim()}
-                    onClick={() => createTaskMutation.mutate()}
-                  >
-                    Создать
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="px-2 py-1 text-xs"
-                    onClick={() => setIsCreatingTask(false)}
-                  >
-                    Отмена
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <Button
-                variant="secondary"
-                className="px-2 py-1 text-xs"
-                onClick={() => setIsCreatingTask(true)}
-              >
-                + Новое задание
-              </Button>
-            )}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === "tasks" ? null : "tasks")}
+          className={`flex flex-col gap-1.5 rounded-lg border p-4 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            activeTab === "tasks"
+              ? "border-primary bg-primary/5 shadow-sm"
+              : "border-border bg-panel hover:bg-muted/50"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-base font-semibold text-foreground">Задания</span>
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
+              {tasks.isPending ? "..." : residentTasks.length}
+            </span>
           </div>
-          {updateStatusMutation.error ? (
-            <p className="mb-3 text-sm text-risk" role="alert">
-              {updateStatusMutation.error.message}
+          <p className="text-xs text-muted-foreground">
+            Управление заданиями резидента и история статусов
+          </p>
+        </button>
+
+        {canSeeDynamics ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === "dynamics" ? null : "dynamics")}
+            className={`flex flex-col gap-1.5 rounded-lg border p-4 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              activeTab === "dynamics"
+                ? "border-primary bg-primary/5 shadow-sm"
+                : "border-border bg-panel hover:bg-muted/50"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-base font-semibold text-foreground">Динамика</span>
+              {latest ? (
+                <DynamicsStatusMark
+                  status={latest.dynamics_status}
+                  label={latest.dynamics_status_display}
+                />
+              ) : null}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              График динамики развития и рекомендации AI
             </p>
-          ) : null}
-          <FetchState isPending={tasks.isPending} error={tasks.error}>
-            <DataTable<Task>
-              columns={[
-                {
-                  key: "title",
-                  header: "Название",
-                  cell: (row) => row.title,
-                },
-                {
-                  key: "issue_date",
-                  header: "Выдано",
-                  cell: (row) => formatDate(row.issue_date),
-                },
-                {
-                  key: "status",
-                  header: "Статус",
-                  cell: (row) => row.status_display,
-                },
-                {
-                  key: "actions",
-                  header: "Действия",
-                  cell: (row) => {
-                    const transitions = getAllowedTransitions(row.status);
+          </button>
+        ) : null}
 
-                    const historyButton = (
-                      <Button
-                        variant="ghost"
-                        className="px-2 py-1 text-xs"
-                        onClick={() =>
-                          setHistoryTaskId(historyTaskId === row.id ? null : row.id)
-                        }
-                      >
-                        {historyTaskId === row.id ? "Скрыть историю" : "История"}
-                      </Button>
-                    );
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === "functions" ? null : "functions")}
+          className={`flex flex-col gap-1.5 rounded-lg border p-4 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            activeTab === "functions"
+              ? "border-primary bg-primary/5 shadow-sm"
+              : "border-border bg-panel hover:bg-muted/50"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-base font-semibold text-foreground">Функции</span>
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
+              {residentFunctions.isPending ? "..." : residentFunctions.data?.length ?? 0}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Закреплённые функции резидента и периоды выполнения
+          </p>
+        </button>
+      </div>
 
-                    if (reviewingTaskId === row.id) {
-                      return (
-                        <div className="flex flex-col gap-2">
-                          <TextField
-                            placeholder="Комментарий (необязательно)"
-                            value={reviewComment}
-                            onChange={(e) => setReviewComment(e.target.value)}
-                            className="text-xs"
-                          />
-                          <div className="flex flex-wrap gap-2">
-                            {transitions
-                              .filter((s) => s === "accepted" || s === "rejected")
-                              .map((nextStatus) => (
-                                <Button
-                                  key={nextStatus}
-                                  variant="secondary"
-                                  className="px-2 py-1 text-xs"
-                                  disabled={updateStatusMutation.isPending}
-                                  onClick={() => {
-                                    updateStatusMutation.mutate({
-                                      taskId: row.id,
-                                      status: nextStatus,
-                                      reviewComment: reviewComment || undefined,
-                                    });
-                                    setReviewingTaskId(null);
-                                    setReviewComment("");
-                                  }}
-                                >
-                                  {taskStatusLabel(nextStatus)}
-                                </Button>
-                              ))}
-                            <Button
-                              variant="ghost"
-                              className="px-2 py-1 text-xs"
-                              onClick={() => {
-                                setReviewingTaskId(null);
-                                setReviewComment("");
-                              }}
-                            >
-                              Отмена
-                            </Button>
-                            {historyButton}
-                          </div>
-                        </div>
-                      );
-                    }
+      {activeTab === "tasks" ? (
+        <Panel>
+          <PanelTitle>Задания</PanelTitle>
+          <div className="mt-4">
+            <div className="mb-4">
+              {isCreatingTask ? (
+                <div className="flex flex-col gap-2 rounded border border-border p-3">
+                  <TextField
+                    placeholder="Название задания"
+                    value={newTaskTitle}
+                    onChange={(e) => setNewTaskTitle(e.target.value)}
+                  />
+                  <TextField
+                    type="date"
+                    placeholder="Срок (необязательно)"
+                    value={newTaskDueDate}
+                    onChange={(e) => setNewTaskDueDate(e.target.value)}
+                  />
+                  {createTaskMutation.error ? (
+                    <p className="text-sm text-risk" role="alert">
+                      {createTaskMutation.error.message}
+                    </p>
+                  ) : null}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      className="px-2 py-1 text-xs"
+                      disabled={createTaskMutation.isPending || !newTaskTitle.trim()}
+                      onClick={() => createTaskMutation.mutate()}
+                    >
+                      Создать
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="px-2 py-1 text-xs"
+                      onClick={() => setIsCreatingTask(false)}
+                    >
+                      Отмена
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  className="px-2 py-1 text-xs"
+                  onClick={() => setIsCreatingTask(true)}
+                >
+                  + Новое задание
+                </Button>
+              )}
+            </div>
+            <FetchState isPending={tasks.isPending} error={tasks.error}>
+              {residentTasks.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Заданий у этого резидента нет.</p>
+              ) : (
+                <div className="flex flex-col">
+                  {residentTasks.map((task) => (
+                    <TaskItemRow key={task.id} task={task} />
+                  ))}
+                </div>
+              )}
+            </FetchState>
+          </div>
+        </Panel>
+      ) : null}
 
-                    return (
-                      <div className="flex flex-wrap gap-2">
-                        {transitions.map((nextStatus) => {
-                          const needsReview =
-                            nextStatus === "accepted" || nextStatus === "rejected";
-                          return (
-                            <Button
-                              key={nextStatus}
-                              variant="secondary"
-                              className="px-2 py-1 text-xs"
-                              disabled={updateStatusMutation.isPending}
-                              onClick={() => {
-                                if (needsReview) {
-                                  setReviewingTaskId(row.id);
-                                  setReviewComment("");
-                                } else {
-                                  updateStatusMutation.mutate({
-                                    taskId: row.id,
-                                    status: nextStatus,
-                                  });
-                                }
-                              }}
-                            >
-                              {taskStatusLabel(nextStatus)}
-                            </Button>
-                          );
-                        })}
-                        {historyButton}
-                      </div>
-                    );
-                  },
-                },
-              ]}
-              rows={residentTasks}
-              getRowId={(row) => row.id}
-              empty="Заданий у этого резидента нет."
-            />
-            {historyTaskId !== null ? (
-              <div className="mt-4 rounded border border-border p-3">
-                <p className="mb-2 text-sm font-medium">История статуса</p>
-                {taskHistory.isPending ? (
-                  <p className="text-xs text-muted-foreground">Загрузка…</p>
-                ) : taskHistory.data && taskHistory.data.length > 0 ? (
-                  <ul className="flex flex-col gap-2 text-xs">
-                    {taskHistory.data.map((entry) => (
-                      <li
-                        key={entry.id}
-                        className="border-b border-border pb-2 last:border-0"
-                      >
-                        <span className="font-medium">
-                          {entry.from_status_display ?? "—"} → {entry.to_status_display}
-                        </span>
-                        {" · "}
-                        {new Date(entry.changed_at).toLocaleString("ru-RU")}
-                        {entry.changed_by_name ? ` · ${entry.changed_by_name}` : ""}
-                        {entry.comment ? (
-                          <p className="mt-1 text-muted-foreground">{entry.comment}</p>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-xs text-muted-foreground">История пуста.</p>
-                )}
-              </div>
-            ) : null}
-          </FetchState>
-        </div>
-      </Panel>
-
-      {canSeeDynamics ? (
+      {activeTab === "dynamics" && canSeeDynamics ? (
         <Panel>
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <PanelTitle>Динамика</PanelTitle>
@@ -361,6 +359,150 @@ export function ResidentDetailScreen({
               </p>
             ) : null}
           </FetchState>
+        </Panel>
+      ) : null}
+
+      {activeTab === "functions" ? (
+        <Panel>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PanelTitle>Функции резидента</PanelTitle>
+            {!isCreatingFunction ? (
+              <Button
+                variant="secondary"
+                className="px-3 py-1.5 text-xs font-medium"
+                onClick={() => setIsCreatingFunction(true)}
+              >
+                + Назначить функцию
+              </Button>
+            ) : null}
+          </div>
+
+          {isCreatingFunction ? (
+            <div className="mt-4 flex flex-col gap-3 rounded border border-border p-4 bg-muted/10">
+              <h4 className="text-sm font-semibold">Новая функция</h4>
+              {createFunctionMutation.error ? (
+                <p className="text-xs text-risk" role="alert">
+                  {createFunctionMutation.error.message}
+                </p>
+              ) : null}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs text-muted-foreground">
+                    Название функции <span className="text-risk">*</span>
+                  </label>
+                  <TextField
+                    placeholder="Например, Старший по кухне"
+                    value={newFuncName}
+                    onChange={(e) => setNewFuncName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-muted-foreground">
+                    Дата получения <span className="text-risk">*</span>
+                  </label>
+                  <TextField
+                    type="date"
+                    value={newFuncDateReceived}
+                    onChange={(e) => setNewFuncDateReceived(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-muted-foreground">
+                  Примечание (необязательно)
+                </label>
+                <TextField
+                  placeholder="Дополнительные примечания…"
+                  value={newFuncComment}
+                  onChange={(e) => setNewFuncComment(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  variant="ghost"
+                  className="px-3 py-1.5 text-xs"
+                  onClick={() => setIsCreatingFunction(false)}
+                >
+                  Отмена
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="px-3 py-1.5 text-xs font-medium"
+                  disabled={createFunctionMutation.isPending || !newFuncName.trim()}
+                  onClick={() => createFunctionMutation.mutate()}
+                >
+                  {createFunctionMutation.isPending ? "Сохранение…" : "Назначить"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-4">
+            <FetchState
+              isPending={residentFunctions.isPending}
+              error={residentFunctions.error}
+            >
+              <DataTable<ResidentFunctionRecord>
+                columns={[
+                  {
+                    key: "name",
+                    header: "Название",
+                    cell: (row) => row.name,
+                  },
+                  {
+                    key: "period",
+                    header: "Дата получения — Дата снятия",
+                    cell: (row) =>
+                      `${formatDate(row.date_received)} — ${
+                        row.date_removed ? formatDate(row.date_removed) : "н.в."
+                      }`,
+                  },
+                  {
+                    key: "comment",
+                    header: "Примечание",
+                    cell: (row) => row.comment || "—",
+                  },
+                  {
+                    key: "actions",
+                    header: "Действия",
+                    cell: (row) => {
+                      const todayStr = new Date().toISOString().split("T")[0];
+                      return (
+                        <div className="flex items-center gap-2">
+                          {!row.date_removed ? (
+                            <Button
+                              variant="secondary"
+                              className="px-2 py-1 text-xs"
+                              disabled={updateFunctionMutation.isPending}
+                              onClick={() =>
+                                updateFunctionMutation.mutate({
+                                  id: row.id,
+                                  date_removed: todayStr,
+                                })
+                              }
+                            >
+                              Снять функцию
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="ghost"
+                            className="px-2 py-1 text-xs text-risk"
+                            disabled={deleteFunctionMutation.isPending}
+                            onClick={() => deleteFunctionMutation.mutate(row.id)}
+                          >
+                            Удалить
+                          </Button>
+                        </div>
+                      );
+                    },
+                  },
+                ]}
+                rows={residentFunctions.data ?? []}
+                getRowId={(row) => row.id}
+                empty="Функции для этого резидента пока не назначены."
+              />
+            </FetchState>
+          </div>
         </Panel>
       ) : null}
     </div>

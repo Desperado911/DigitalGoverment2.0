@@ -38,7 +38,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
   const [acceptedDate, setAcceptedDate] = useState(
     new Date().toISOString().split("T")[0],
   );
-  const [recordStatus, setRecordStatus] = useState<AcceptanceStatus>("pending");
   const [comment, setComment] = useState("");
 
   const recordsQuery = useQuery({
@@ -63,7 +62,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
         example_numbers: exampleNumbers.trim(),
         accepted_by: acceptedBy.trim(),
         accepted_date: acceptedDate || null,
-        status: recordStatus,
         comment: comment.trim(),
       }),
     onSuccess: () => {
@@ -81,7 +79,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
         example_numbers: exampleNumbers.trim(),
         accepted_by: acceptedBy.trim(),
         accepted_date: acceptedDate || null,
-        status: recordStatus,
         comment: comment.trim(),
       }),
     onSuccess: () => {
@@ -108,7 +105,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
     setExampleNumbers("");
     setAcceptedBy("");
     setAcceptedDate(new Date().toISOString().split("T")[0]);
-    setRecordStatus("pending");
     setComment("");
   };
 
@@ -123,7 +119,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
     setExampleNumbers(record.example_numbers || "");
     setAcceptedBy(record.accepted_by || "");
     setAcceptedDate(record.accepted_date || new Date().toISOString().split("T")[0]);
-    setRecordStatus(record.status);
     setComment(record.comment || "");
     setIsFormOpen(true);
   };
@@ -213,22 +208,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
                   : "Новая запись принятия"}
               </h5>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Статус сдачи
-                  </label>
-                  <select
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    value={recordStatus}
-                    onChange={(e) =>
-                      setRecordStatus(e.target.value as AcceptanceStatus)
-                    }
-                  >
-                    <option value="pending">На проверке</option>
-                    <option value="accepted">Принято</option>
-                    <option value="rejected">Не принято</option>
-                  </select>
-                </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-muted-foreground">

@@ -27,9 +27,22 @@ async function parseBody(response: Response): Promise<unknown> {
   }
 }
 
-async function refreshSession(): Promise<boolean> {
+async function refreshSession(failedToken?: string | null): Promise<boolean> {
+  const currentAccess = getAccessToken();
+  if (currentAccess && failedToken && currentAccess !== failedToken) {
+    return true;
+  }
+
   if (refreshInFlight) {
-    return refreshInFlight;
+    const ok = await refreshInFlight;
+    if (ok) {
+      return true;
+    }
+  }
+
+  const latestAccess = getAccessToken();
+  if (latestAccess && failedToken && latestAccess !== failedToken) {
+    return true;
   }
 
   refreshInFlight = (async () => {
@@ -38,34 +51,43 @@ async function refreshSession(): Promise<boolean> {
       return false;
     }
 
-    const response = await fetch(apiUrl("/token/refresh/"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
-    });
+    try {
+      const response = await fetch(apiUrl("/token/refresh/"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh }),
+      });
 
-    const body: unknown = await parseBody(response);
-    if (!response.ok) {
-      clearTokens();
+      const body: unknown = await parseBody(response);
+
+      if (!response.ok) {
+        // Only clear tokens if the refresh token itself is rejected as invalid/expired (400 or 401)
+        if (response.status === 401 || response.status === 400) {
+          clearTokens();
+        }
+        return false;
+      }
+
+      const access =
+        typeof body === "object" && body !== null && "access" in body
+          ? body.access
+          : null;
+      const nextRefresh =
+        typeof body === "object" && body !== null && "refresh" in body && typeof body.refresh === "string"
+          ? body.refresh
+          : refresh;
+
+      if (typeof access !== "string") {
+        clearTokens();
+        return false;
+      }
+
+      setTokens({ access, refresh: nextRefresh });
+      return true;
+    } catch {
+      // Network error during refresh - do not clear stored tokens
       return false;
     }
-
-    const access =
-      typeof body === "object" && body !== null && "access" in body
-        ? body.access
-        : null;
-    const nextRefresh =
-      typeof body === "object" && body !== null && "refresh" in body
-        ? body.refresh
-        : refresh;
-
-    if (typeof access !== "string" || typeof nextRefresh !== "string") {
-      clearTokens();
-      return false;
-    }
-
-    setTokens({ access, refresh: nextRefresh });
-    return true;
   })();
 
   try {
@@ -95,26 +117,35 @@ export async function apiRequest(
       requestHeaders.set("Authorization", `Bearer ${token}`);
     }
 
+    const sendBody =
+      body === undefined
+        ? undefined
+        : typeof body === "string"
+        ? body
+        : JSON.stringify(body);
+
     return fetch(apiUrl(path), {
       ...rest,
       headers: requestHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: sendBody,
     });
   };
 
-  let response = await send(skipAuth ? null : getAccessToken());
+  const initialToken = skipAuth ? null : getAccessToken();
+  let response = await send(initialToken);
 
   if (response.status === 401 && !skipAuth) {
-    const refreshed = await refreshSession();
+    const refreshed = await refreshSession(initialToken);
     if (refreshed) {
-      response = await send(getAccessToken());
+      const newToken = getAccessToken();
+      response = await send(newToken);
     }
   }
 
   const payload = await parseBody(response);
 
   if (!response.ok) {
-    if (response.status === 401 && !skipAuth) {
+    if (response.status === 401 && !skipAuth && !getRefreshToken()) {
       clearTokens();
     }
 

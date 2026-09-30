@@ -1,35 +1,99 @@
-from rest_framework import viewsets
+from django.db.models import Q
+from django.utils import timezone
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from access.permissions import IsAdminOrChief, IsConsultantOrAbove, IsStaffLevel
 
-from .models import AIDynamics, JournalEntry, Resident, Task
+from .models import (
+    AIDynamics, JournalEntry, Lecture, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
+    TaskStatusHistory, TechNote, Trip,
+)
 from .serializers import (
-    AIDynamicsSerializer, JournalEntrySerializer, ResidentSerializer, TaskSerializer,
+    AIDynamicsSerializer, JournalEntrySerializer, LectureSerializer, ResidentCreateSerializer, ResidentFunctionSerializer,
+    ResidentSerializer, ResidentUpdateSerializer, TaskAcceptanceRecordSerializer, TaskSerializer,
+    TaskStatusHistorySerializer, TechNoteSerializer, TripSerializer,
 )
 
 
 class ResidentViewSet(viewsets.ModelViewSet):
-    """Волонтёр и выше — видят и работают. Удаляют только админ/начальники."""
-    queryset = Resident.objects.select_related('person', 'curator')
+    """Волонтёр и выше — видят и работают. Удаляют только админ/начальники.
+    По умолчанию возвращает только НЕ архивных. ?archived=true — только архивных.
+    """
     serializer_class = ResidentSerializer
+
+    def get_queryset(self):
+        qs = Resident.objects.select_related('person', 'curator')
+        if self.request.query_params.get('archived') == 'true':
+            return qs.filter(is_archived=True)
+        return qs.filter(is_archived=False)
+
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return ResidentCreateSerializer
+        if self.action in ('update', 'partial_update'):
+            return ResidentUpdateSerializer
+        return ResidentSerializer
 
     def get_permissions(self):
         if self.action == 'destroy':
             return [IsAdminOrChief()]
         return [IsStaffLevel()]
+
+    @action(detail=True, methods=['post'], url_path='archive')
+    def archive(self, request, pk=None):
+        """Отправляет резидента в архив."""
+        resident = self.get_object()
+        if resident.is_archived:
+            return Response({'detail': 'Уже в архиве.'}, status=status.HTTP_400_BAD_REQUEST)
+        resident.is_archived = True
+        resident.archived_at = timezone.now()
+        resident.save(update_fields=['is_archived', 'archived_at'])
+        return Response(ResidentSerializer(resident).data)
+
+    @action(detail=True, methods=['post'], url_path='unarchive')
+    def unarchive(self, request, pk=None):
+        """Возвращает резидента из архива."""
+        # unarchive должен работать на архивном, поэтому ищем без фильтра
+        resident = Resident.objects.select_related('person', 'curator').get(pk=pk)
+        if not resident.is_archived:
+            return Response({'detail': 'Не в архиве.'}, status=status.HTTP_400_BAD_REQUEST)
+        resident.is_archived = False
+        resident.archived_at = None
+        resident.save(update_fields=['is_archived', 'archived_at'])
+        return Response(ResidentSerializer(resident).data)
 
 
 class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.select_related('resident__person', 'created_by')
     serializer_class = TaskSerializer
-
-    def get_permissions(self):
-        if self.action == 'destroy':
-            return [IsAdminOrChief()]
-        return [IsStaffLevel()]
+    permission_classes = [IsStaffLevel]
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        return Response(serializer.data)
+
+
+class TaskAcceptanceRecordViewSet(viewsets.ModelViewSet):
+    serializer_class = TaskAcceptanceRecordSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        queryset = TaskAcceptanceRecord.objects.select_related('task').order_by('-created_at', '-id')
+        task_id = self.request.query_params.get('task')
+        if task_id:
+            queryset = queryset.filter(task_id=task_id)
+        return queryset
+
 
 
 class JournalEntryViewSet(viewsets.ModelViewSet):
@@ -50,3 +114,120 @@ class AIDynamicsViewSet(viewsets.ModelViewSet):
     queryset = AIDynamics.objects.select_related('resident__person')
     serializer_class = AIDynamicsSerializer
     permission_classes = [IsConsultantOrAbove]
+
+
+class TaskStatusHistoryViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = TaskStatusHistorySerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        queryset = TaskStatusHistory.objects.select_related('changed_by').order_by('-changed_at')
+        task_id = self.request.query_params.get('task')
+        if task_id:
+            queryset = queryset.filter(task_id=task_id)
+        return queryset
+
+
+class ResidentFunctionViewSet(viewsets.ModelViewSet):
+    queryset = ResidentFunction.objects.select_related('resident__person').all()
+    serializer_class = ResidentFunctionSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        resident_id = self.request.query_params.get('resident')
+        if resident_id:
+            queryset = queryset.filter(resident_id=resident_id)
+        return queryset
+
+
+class TechNoteViewSet(viewsets.ModelViewSet):
+    serializer_class = TechNoteSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        today = timezone.localdate()
+        # Show all notes where date <= today and is_done=False, OR date == today
+        return TechNote.objects.filter(
+            Q(date__lte=today, is_done=False) | Q(date=today)
+        ).select_related('created_by').order_by('-date', '-created_at')
+
+    def perform_create(self, serializer):
+        serializer.save(
+            created_by=self.request.user if self.request.user and self.request.user.is_authenticated else None
+        )
+
+
+class DashboardSummaryView(APIView):
+    permission_classes = [IsStaffLevel]
+
+    def get(self, request):
+        # Только НЕ архивные резиденты попадают в дашборд
+        residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').filter(is_archived=False)
+        result = []
+        for res in residents:
+            tasks_list = list(res.tasks.all())
+            tasks_list.sort(key=lambda t: (t.issue_date, t.id), reverse=True)
+            latest_task = tasks_list[0] if tasks_list else None
+
+            funcs_list = list(res.functions.all())
+            funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
+            active_func = next((f for f in funcs_list if f.date_removed is None), None)
+            current_func = active_func or (funcs_list[0] if funcs_list else None)
+
+            func_period = None
+            if current_func:
+                start_str = current_func.date_received.strftime('%Y-%m-%d')
+                end_str = current_func.date_removed.strftime('%Y-%m-%d') if current_func.date_removed else 'н.в.'
+                func_period = f'{start_str} — {end_str}'
+
+            result.append({
+                'id': res.id,
+                'full_name': res.person.full_name,
+                'admission_date': res.admission_date,
+                'latest_task_title': latest_task.title if latest_task else None,
+                'latest_task_date': latest_task.issue_date if latest_task else None,
+                'function': current_func.name if current_func else None,
+                'function_period': func_period,
+                'notes': res.notes or '',
+            })
+        return Response(result)
+
+
+class LectureViewSet(viewsets.ModelViewSet):
+    serializer_class = LectureSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        qs = Lecture.objects.all().order_by('date', 'id')
+        month = self.request.query_params.get('month')
+        if month:
+            try:
+                parts = month.split('-')
+                if len(parts) >= 2:
+                    year, m = int(parts[0]), int(parts[1])
+                    qs = qs.filter(date__year=year, date__month=m)
+            except (ValueError, TypeError):
+                pass
+        return qs
+
+
+class TripViewSet(viewsets.ModelViewSet):
+    serializer_class = TripSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        qs = Trip.objects.all().order_by('date', 'id')
+        month = self.request.query_params.get('month')
+        if month:
+            try:
+                parts = month.split('-')
+                if len(parts) >= 2:
+                    year, m = int(parts[0]), int(parts[1])
+                    qs = qs.filter(date__year=year, date__month=m)
+            except (ValueError, TypeError):
+                pass
+        return qs
+
+
+

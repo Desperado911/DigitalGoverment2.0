@@ -43,6 +43,8 @@ class Person(models.Model):
     phone = models.CharField('Телефон', max_length=32, blank=True)
     email = models.EmailField('Email', blank=True)
     birth_date = models.DateField('Дата рождения', null=True, blank=True)
+    iin = models.CharField('ИИН', max_length=12, blank=True, default='')
+    id_number = models.CharField('Номер удостоверения', max_length=32, blank=True, default='')
 
     current_status = models.CharField(
         'Текущий статус',

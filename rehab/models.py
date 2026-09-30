@@ -247,3 +247,36 @@ class TechNote(models.Model):
 
     def __str__(self):
         return f'{self.date}: {self.text[:30]}'
+
+
+class Lecture(models.Model):
+    date = models.DateField('Дата лекции', default=timezone.localdate)
+    lecturer = models.CharField('Лектор', max_length=255)
+    topic = models.CharField('Тема лекции', max_length=255)
+    created_at = models.DateTimeField('Создано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Лекция'
+        verbose_name_plural = 'График лекций'
+        ordering = ['date', 'id']
+
+    def __str__(self):
+        return f'{self.date}: {self.lecturer} — {self.topic}'
+
+
+class Trip(models.Model):
+    date = models.DateField('Дата выезда', default=timezone.localdate)
+    destination = models.CharField('Куда (цель/место)', max_length=255)
+    participants = models.CharField('Кто едет / ответственный', max_length=255)
+    note = models.TextField('Комментарий', blank=True, default='')
+    created_at = models.DateTimeField('Создано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Выезд'
+        verbose_name_plural = 'График выездов'
+        ordering = ['date', 'id']
+
+    def __str__(self):
+        return f'{self.date}: {self.destination} ({self.participants})'
+
+

@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from people.models import Person, Status, StatusHistory
 from rehab.models import (
-    Resident, ResidentFunction, Task, TaskAcceptanceRecord, TaskStatusHistory, TechNote,
+    Lecture, Resident, ResidentFunction, Task, TaskAcceptanceRecord, TaskStatusHistory, TechNote, Trip,
 )
 
 User = get_user_model()
@@ -560,3 +560,125 @@ class ResidentArchiveEndpointTests(TestCase):
         ids = [r['id'] for r in res.json()]
         self.assertNotIn(self.resident.id, ids)
         self.assertEqual(len(ids), 0)
+
+
+class LectureAPITests(TestCase):
+    """Тесты API графика лекций (создание, фильтрация по месяцу, изменение, удаление)."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username='lecturer_staff',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = '/api/lectures/'
+
+    def test_create_lecture(self):
+        """POST /api/lectures/ создает новую лекцию."""
+        payload = {
+            'date': '2026-10-15',
+            'lecturer': 'Петров А.Б.',
+            'topic': 'Профилактика срыва',
+        }
+        res = self.client.post(self.url, payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        data = res.json()
+        self.assertEqual(data['date'], '2026-10-15')
+        self.assertEqual(data['lecturer'], 'Петров А.Б.')
+        self.assertEqual(data['topic'], 'Профилактика срыва')
+
+    def test_list_lectures_month_filter(self):
+        """GET /api/lectures/?month=2026-10 фильтрует лекции по месяцу."""
+        Lecture.objects.create(date='2026-10-05', lecturer='Петров А.Б.', topic='Тема 1')
+        Lecture.objects.create(date='2026-10-20', lecturer='Сидоров В.Г.', topic='Тема 2')
+        Lecture.objects.create(date='2026-11-01', lecturer='Иванов И.И.', topic='Тема 3')
+
+        res = self.client.get(f'{self.url}?month=2026-10')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.json()
+        self.assertEqual(len(data), 2)
+        dates = [item['date'] for item in data]
+        self.assertIn('2026-10-05', dates)
+        self.assertIn('2026-10-20', dates)
+        self.assertNotIn('2026-11-01', dates)
+
+    def test_update_lecture(self):
+        """PATCH /api/lectures/{id}/ обновляет данные лекции."""
+        lecture = Lecture.objects.create(date='2026-10-10', lecturer='Лектор 1', topic='Тема 1')
+        res = self.client.patch(f'{self.url}{lecture.id}/', {'topic': 'Обновленная тема'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        lecture.refresh_from_db()
+        self.assertEqual(lecture.topic, 'Обновленная тема')
+
+    def test_delete_lecture(self):
+        """DELETE /api/lectures/{id}/ удаляет лекцию."""
+        lecture = Lecture.objects.create(date='2026-10-10', lecturer='Лектор 1', topic='Тема 1')
+        res = self.client.delete(f'{self.url}{lecture.id}/')
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Lecture.objects.filter(id=lecture.id).exists())
+
+
+class TripAPITests(TestCase):
+    """Тесты API графика выездов (создание, фильтрация по месяцу, изменение, удаление)."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username='trip_staff',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = '/api/trips/'
+
+    def test_create_trip(self):
+        """POST /api/trips/ создает новый выезд."""
+        payload = {
+            'date': '2026-10-12',
+            'destination': 'Медосвидетельствование',
+            'participants': 'Иванов И., Сергеев П.',
+            'note': 'Выезд в 09:00',
+        }
+        res = self.client.post(self.url, payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        data = res.json()
+        self.assertEqual(data['date'], '2026-10-12')
+        self.assertEqual(data['destination'], 'Медосвидетельствование')
+        self.assertEqual(data['participants'], 'Иванов И., Сергеев П.')
+        self.assertEqual(data['note'], 'Выезд в 09:00')
+
+    def test_list_trips_month_filter(self):
+        """GET /api/trips/?month=2026-10 фильтрует выезды по месяцу."""
+        Trip.objects.create(date='2026-10-02', destination='Больница', participants='Петров')
+        Trip.objects.create(date='2026-10-25', destination='Суд', participants='Сидоров')
+        Trip.objects.create(date='2026-11-05', destination='Паспортный стол', participants='Смирнов')
+
+        res = self.client.get(f'{self.url}?month=2026-10')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.json()
+        self.assertEqual(len(data), 2)
+        dates = [item['date'] for item in data]
+        self.assertIn('2026-10-02', dates)
+        self.assertIn('2026-10-25', dates)
+        self.assertNotIn('2026-11-05', dates)
+
+    def test_update_trip(self):
+        """PATCH /api/trips/{id}/ обновляет данные выезда."""
+        trip = Trip.objects.create(date='2026-10-10', destination='Место A', participants='Кто-то')
+        res = self.client.patch(f'{self.url}{trip.id}/', {'destination': 'Место Б'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        trip.refresh_from_db()
+        self.assertEqual(trip.destination, 'Место Б')
+
+    def test_delete_trip(self):
+        """DELETE /api/trips/{id}/ удаляет выезд."""
+        trip = Trip.objects.create(date='2026-10-10', destination='Место A', participants='Кто-то')
+        res = self.client.delete(f'{self.url}{trip.id}/')
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Trip.objects.filter(id=trip.id).exists())
+
+

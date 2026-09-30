@@ -23,6 +23,8 @@ const navItems: NavItem[] = [
   { href: "/", label: "Дашборд", visible: () => true },
   { href: "/people", label: "Люди", visible: () => true },
   { href: "/shifts", label: "Смены", visible: () => true },
+  { href: "/lectures", label: "График лекций", visible: () => true },
+  { href: "/trips", label: "График выездов", visible: () => true },
   {
     href: "/relapse-risk",
     label: "Риск срыва",

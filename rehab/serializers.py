@@ -6,8 +6,8 @@ from rest_framework import serializers
 from people.models import Person, Status, StatusHistory
 from people.serializers import PersonSerializer
 from .models import (
-    AIDynamics, JournalEntry, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
-    TaskStatusHistory, TechNote,
+    AIDynamics, JournalEntry, Lecture, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
+    TaskStatusHistory, TechNote, Trip,
 )
 
 User = get_user_model()
@@ -234,3 +234,19 @@ class ResidentFunctionSerializer(serializers.ModelSerializer):
             'date_removed', 'comment', 'created_at',
         )
         read_only_fields = ('created_at',)
+
+
+class LectureSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Lecture
+        fields = ('id', 'date', 'lecturer', 'topic', 'created_at')
+        read_only_fields = ('created_at',)
+
+
+class TripSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Trip
+        fields = ('id', 'date', 'destination', 'participants', 'note', 'created_at')
+        read_only_fields = ('created_at',)
+
+

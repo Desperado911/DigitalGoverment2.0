@@ -8,13 +8,13 @@ from rest_framework.views import APIView
 from access.permissions import IsAdminOrChief, IsConsultantOrAbove, IsStaffLevel
 
 from .models import (
-    AIDynamics, JournalEntry, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
-    TaskStatusHistory, TechNote,
+    AIDynamics, JournalEntry, Lecture, Resident, ResidentFunction, Task, TaskAcceptanceRecord,
+    TaskStatusHistory, TechNote, Trip,
 )
 from .serializers import (
-    AIDynamicsSerializer, JournalEntrySerializer, ResidentCreateSerializer, ResidentFunctionSerializer,
+    AIDynamicsSerializer, JournalEntrySerializer, LectureSerializer, ResidentCreateSerializer, ResidentFunctionSerializer,
     ResidentSerializer, ResidentUpdateSerializer, TaskAcceptanceRecordSerializer, TaskSerializer,
-    TaskStatusHistorySerializer, TechNoteSerializer,
+    TaskStatusHistorySerializer, TechNoteSerializer, TripSerializer,
 )
 
 
@@ -192,4 +192,42 @@ class DashboardSummaryView(APIView):
                 'notes': res.notes or '',
             })
         return Response(result)
+
+
+class LectureViewSet(viewsets.ModelViewSet):
+    serializer_class = LectureSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        qs = Lecture.objects.all().order_by('date', 'id')
+        month = self.request.query_params.get('month')
+        if month:
+            try:
+                parts = month.split('-')
+                if len(parts) >= 2:
+                    year, m = int(parts[0]), int(parts[1])
+                    qs = qs.filter(date__year=year, date__month=m)
+            except (ValueError, TypeError):
+                pass
+        return qs
+
+
+class TripViewSet(viewsets.ModelViewSet):
+    serializer_class = TripSerializer
+    permission_classes = [IsStaffLevel]
+
+    def get_queryset(self):
+        qs = Trip.objects.all().order_by('date', 'id')
+        month = self.request.query_params.get('month')
+        if month:
+            try:
+                parts = month.split('-')
+                if len(parts) >= 2:
+                    year, m = int(parts[0]), int(parts[1])
+                    qs = qs.filter(date__year=year, date__month=m)
+            except (ValueError, TypeError):
+                pass
+        return qs
+
+
 

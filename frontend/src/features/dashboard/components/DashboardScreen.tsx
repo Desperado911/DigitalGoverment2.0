@@ -12,6 +12,10 @@ import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
 
 import { updateResident } from "@/features/residents/api/update-resident";
+import { archiveResident, unarchiveResident } from "@/features/residents/api/archive-resident";
+import { CreateResidentForm } from "@/features/residents/components/CreateResidentForm";
+import { residentKeys } from "@/features/residents/queries";
+import type { Resident } from "@/features/residents/schemas";
 import { getDashboardSummary } from "../api/get-dashboard-summary";
 import { createTechNote, deleteTechNote, listTechNotes, updateTechNote } from "../api/tech-notes";
 import type { DashboardSummaryItem, TechNote } from "../schemas";
@@ -96,6 +100,63 @@ function NotesCell({
         ✏
       </span>
     </button>
+  );
+}
+
+// ── Archive Resident Row Cell ─────────────────────────────────────────────────
+
+function ArchiveRowActions({
+  resident,
+  onUnarchived,
+}: {
+  resident: Resident;
+  onUnarchived: () => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleUnarchive = async () => {
+    setLoading(true);
+    try {
+      await unarchiveResident(resident.id);
+      onUnarchived();
+    } finally {
+      setLoading(false);
+      setConfirm(false);
+    }
+  };
+
+  if (confirm) {
+    return (
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs text-muted-foreground">Вернуть?</span>
+        <Button
+          variant="secondary"
+          className="px-2 py-0.5 text-xs"
+          disabled={loading}
+          onClick={handleUnarchive}
+        >
+          {loading ? "…" : "Да"}
+        </Button>
+        <Button
+          variant="ghost"
+          className="px-2 py-0.5 text-xs"
+          onClick={() => setConfirm(false)}
+        >
+          Нет
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      className="px-2 py-0.5 text-xs text-primary hover:text-primary"
+      onClick={() => setConfirm(true)}
+    >
+      Вернуть из архива
+    </Button>
   );
 }
 
@@ -192,16 +253,78 @@ function TechNoteItem({
   );
 }
 
+// ── Archive confirmation modal ────────────────────────────────────────────────
+
+function ArchiveModal({
+  residentName,
+  onConfirm,
+  onCancel,
+  loading,
+}: {
+  residentName: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+      onClick={onCancel}
+    >
+      <div
+        className="mx-4 w-full max-w-md rounded-xl border border-border bg-panel p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="mb-3 text-base font-semibold text-foreground">Отправить в архив</h3>
+        <p className="mb-5 text-sm text-muted-foreground">
+          Отправить резидента <span className="font-semibold text-foreground">«{residentName}»</span> в
+          архив? Он пропадёт из списка резидентов, но все данные сохранятся, его
+          можно вернуть из архива.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" className="px-4 py-2 text-sm" onClick={onCancel} disabled={loading}>
+            Отмена
+          </Button>
+          <Button
+            variant="secondary"
+            className="px-4 py-2 text-sm bg-amber-600 text-white hover:bg-amber-700"
+            onClick={onConfirm}
+            disabled={loading}
+          >
+            {loading ? "Архивирование…" : "В архив"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── DashboardScreen ───────────────────────────────────────────────────────────
 
 export function DashboardScreen() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"residents" | "tech">("residents");
+  const [residentsView, setResidentsView] = useState<"active" | "archive">("active");
+  const [isCreatingResident, setIsCreatingResident] = useState(false);
 
-  // Summary Query
+  // Archive modal state
+  const [archiveTarget, setArchiveTarget] = useState<DashboardSummaryItem | null>(null);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+
+  // Summary Query (active residents only — backend filters out archived)
   const summaryQuery = useQuery({
     queryKey: ["dashboard-summary"],
     queryFn: getDashboardSummary,
+  });
+
+  // Archived residents list (only loaded when archive view is open)
+  const archivedQuery = useQuery({
+    queryKey: residentKeys.archivedList(),
+    queryFn: async () => {
+      const { listArchivedResidents } = await import("@/features/residents/api/residents");
+      return listArchivedResidents();
+    },
+    enabled: residentsView === "archive",
   });
 
   // Tech Notes Query
@@ -238,14 +361,40 @@ export function DashboardScreen() {
   const refreshSummary = () =>
     queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
 
+  const refreshArchived = () =>
+    queryClient.invalidateQueries({ queryKey: residentKeys.archivedList() });
+
   const refreshNotes = () =>
     queryClient.invalidateQueries({ queryKey: ["tech-notes"] });
+
+  const handleArchiveConfirm = async () => {
+    if (!archiveTarget) return;
+    setArchiveLoading(true);
+    try {
+      await archiveResident(archiveTarget.id);
+      refreshSummary();
+      refreshArchived();
+      setArchiveTarget(null);
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
 
   const residentCount = summaryQuery.data?.length ?? 0;
   const techNotesCount = techNotesQuery.data?.length ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Archive Confirmation Modal */}
+      {archiveTarget ? (
+        <ArchiveModal
+          residentName={archiveTarget.full_name}
+          onConfirm={handleArchiveConfirm}
+          onCancel={() => setArchiveTarget(null)}
+          loading={archiveLoading}
+        />
+      ) : null}
+
       {/* Top Tile Buttons */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <button
@@ -294,72 +443,199 @@ export function DashboardScreen() {
       {/* Active Tab Content */}
       {activeTab === "residents" ? (
         <Panel>
-          <PanelTitle>Резиденты</PanelTitle>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Сводка по последним заданиям, функциям и заметкам каждого резидента.
-            Нажмите на ячейку «Примечание» для редактирования.
-          </p>
-          <div className="mt-4 overflow-x-auto">
-            <FetchState
-              isPending={summaryQuery.isPending}
-              error={summaryQuery.error}
-            >
-              <DataTable<DashboardSummaryItem>
-                columns={[
-                  {
-                    key: "full_name",
-                    header: "Резидент",
-                    cell: (row) => (
-                      <Link
-                        href={`/residents/${row.id}`}
-                        className="font-medium text-primary underline-offset-2 hover:underline"
-                      >
-                        {row.full_name}
-                      </Link>
-                    ),
-                  },
-                  {
-                    key: "admission_date",
-                    header: "Дата поступления",
-                    cell: (row) => formatDate(row.admission_date),
-                  },
-                  {
-                    key: "latest_task_title",
-                    header: "Задание",
-                    cell: (row) => row.latest_task_title ?? "—",
-                  },
-                  {
-                    key: "latest_task_date",
-                    header: "Дата выдачи",
-                    cell: (row) =>
-                      row.latest_task_date
-                        ? formatDate(row.latest_task_date)
-                        : "—",
-                  },
-                  {
-                    key: "function",
-                    header: "Функция",
-                    cell: (row) => row.function ?? "—",
-                  },
-                  {
-                    key: "function_period",
-                    header: "Период функции",
-                    cell: (row) => row.function_period ?? "—",
-                  },
-                  {
-                    key: "notes",
-                    header: "Примечание",
-                    cell: (row) => (
-                      <NotesCell row={row} onSaved={refreshSummary} />
-                    ),
-                  },
-                ]}
-                rows={summaryQuery.data ?? []}
-                getRowId={(row) => row.id}
-                empty="Резиденты отсутствуют."
-              />
-            </FetchState>
+          {/* Panel header with active/archive toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <PanelTitle>Резиденты</PanelTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {residentsView === "active"
+                  ? "Сводка по последним заданиям, функциям и заметкам каждого резидента. Нажмите на ячейку «Примечание» для редактирования."
+                  : "Архивные резиденты. Данные сохранены, резидента можно вернуть в активный список."}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Active/Archive toggle */}
+              <div className="flex rounded-lg border border-border text-xs font-medium overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setResidentsView("active")}
+                  className={`px-3 py-1.5 transition-colors ${residentsView === "active"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-panel text-muted-foreground hover:bg-muted/50"
+                    }`}
+                >
+                  Активные
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResidentsView("archive")}
+                  className={`px-3 py-1.5 transition-colors border-l border-border ${residentsView === "archive"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-panel text-muted-foreground hover:bg-muted/50"
+                    }`}
+                >
+                  Архив
+                </button>
+              </div>
+
+              {residentsView === "active" && !isCreatingResident ? (
+                <Button
+                  variant="secondary"
+                  className="px-3 py-1.5 text-xs font-medium"
+                  onClick={() => setIsCreatingResident(true)}
+                >
+                  + Добавить резидента
+                </Button>
+              ) : null}
+            </div>
           </div>
+
+          {/* Create resident form */}
+          {isCreatingResident && residentsView === "active" ? (
+            <div className="mt-4">
+              <CreateResidentForm
+                onSuccess={() => {
+                  refreshSummary();
+                  setIsCreatingResident(false);
+                }}
+                onCancel={() => setIsCreatingResident(false)}
+              />
+            </div>
+          ) : null}
+
+          {/* Active residents table */}
+          {residentsView === "active" ? (
+            <div className="mt-4 overflow-x-auto">
+              <FetchState
+                isPending={summaryQuery.isPending}
+                error={summaryQuery.error}
+              >
+                <DataTable<DashboardSummaryItem>
+                  columns={[
+                    {
+                      key: "full_name",
+                      header: "Резидент",
+                      cell: (row) => (
+                        <Link
+                          href={`/residents/${row.id}`}
+                          className="font-medium text-primary underline-offset-2 hover:underline"
+                        >
+                          {row.full_name}
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: "admission_date",
+                      header: "Дата поступления",
+                      cell: (row) => formatDate(row.admission_date),
+                    },
+                    {
+                      key: "latest_task_title",
+                      header: "Задание",
+                      cell: (row) => row.latest_task_title ?? "—",
+                    },
+                    {
+                      key: "latest_task_date",
+                      header: "Дата выдачи",
+                      cell: (row) =>
+                        row.latest_task_date
+                          ? formatDate(row.latest_task_date)
+                          : "—",
+                    },
+                    {
+                      key: "function",
+                      header: "Функция",
+                      cell: (row) => row.function ?? "—",
+                    },
+                    {
+                      key: "function_period",
+                      header: "Период функции",
+                      cell: (row) => row.function_period ?? "—",
+                    },
+                    {
+                      key: "notes",
+                      header: "Примечание",
+                      cell: (row) => (
+                        <NotesCell row={row} onSaved={refreshSummary} />
+                      ),
+                    },
+                    {
+                      key: "id",
+                      header: "",
+                      cell: (row) => (
+                        <button
+                          type="button"
+                          onClick={() => setArchiveTarget(row)}
+                          className="whitespace-nowrap text-xs text-muted-foreground hover:text-amber-600 transition-colors"
+                          title="Отправить в архив"
+                        >
+                          В архив
+                        </button>
+                      ),
+                    },
+                  ]}
+                  rows={summaryQuery.data ?? []}
+                  getRowId={(row) => row.id}
+                  empty="Резиденты отсутствуют."
+                />
+              </FetchState>
+            </div>
+          ) : (
+            /* Archived residents table */
+            <div className="mt-4 overflow-x-auto">
+              <FetchState
+                isPending={archivedQuery.isPending}
+                error={archivedQuery.error}
+              >
+                <DataTable<Resident>
+                  columns={[
+                    {
+                      key: "full_name",
+                      header: "Резидент",
+                      cell: (row) => (
+                        <Link
+                          href={`/residents/${row.id}`}
+                          className="font-medium text-primary underline-offset-2 hover:underline"
+                        >
+                          {row.full_name}
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: "admission_date",
+                      header: "Дата поступления",
+                      cell: (row) => formatDate(row.admission_date),
+                    },
+                    {
+                      key: "archived_at",
+                      header: "Дата архивирования",
+                      cell: (row) =>
+                        row.archived_at
+                          ? formatDate(row.archived_at.slice(0, 10))
+                          : "—",
+                    },
+                    {
+                      key: "id",
+                      header: "",
+                      cell: (row) => (
+                        <ArchiveRowActions
+                          resident={row}
+                          onUnarchived={() => {
+                            refreshSummary();
+                            refreshArchived();
+                          }}
+                        />
+                      ),
+                    },
+                  ]}
+                  rows={archivedQuery.data ?? []}
+                  getRowId={(row) => row.id}
+                  empty="Архив пуст."
+                />
+              </FetchState>
+            </div>
+          )}
         </Panel>
       ) : (
         <Panel>

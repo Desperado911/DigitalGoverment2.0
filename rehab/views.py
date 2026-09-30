@@ -1,6 +1,7 @@
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,9 +19,16 @@ from .serializers import (
 
 
 class ResidentViewSet(viewsets.ModelViewSet):
-    """Волонтёр и выше — видят и работают. Удаляют только админ/начальники."""
-    queryset = Resident.objects.select_related('person', 'curator')
+    """Волонтёр и выше — видят и работают. Удаляют только админ/начальники.
+    По умолчанию возвращает только НЕ архивных. ?archived=true — только архивных.
+    """
     serializer_class = ResidentSerializer
+
+    def get_queryset(self):
+        qs = Resident.objects.select_related('person', 'curator')
+        if self.request.query_params.get('archived') == 'true':
+            return qs.filter(is_archived=True)
+        return qs.filter(is_archived=False)
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -34,15 +42,34 @@ class ResidentViewSet(viewsets.ModelViewSet):
             return [IsAdminOrChief()]
         return [IsStaffLevel()]
 
+    @action(detail=True, methods=['post'], url_path='archive')
+    def archive(self, request, pk=None):
+        """Отправляет резидента в архив."""
+        resident = self.get_object()
+        if resident.is_archived:
+            return Response({'detail': 'Уже в архиве.'}, status=status.HTTP_400_BAD_REQUEST)
+        resident.is_archived = True
+        resident.archived_at = timezone.now()
+        resident.save(update_fields=['is_archived', 'archived_at'])
+        return Response(ResidentSerializer(resident).data)
+
+    @action(detail=True, methods=['post'], url_path='unarchive')
+    def unarchive(self, request, pk=None):
+        """Возвращает резидента из архива."""
+        # unarchive должен работать на архивном, поэтому ищем без фильтра
+        resident = Resident.objects.select_related('person', 'curator').get(pk=pk)
+        if not resident.is_archived:
+            return Response({'detail': 'Не в архиве.'}, status=status.HTTP_400_BAD_REQUEST)
+        resident.is_archived = False
+        resident.archived_at = None
+        resident.save(update_fields=['is_archived', 'archived_at'])
+        return Response(ResidentSerializer(resident).data)
+
 
 class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.select_related('resident__person', 'created_by')
     serializer_class = TaskSerializer
-
-    def get_permissions(self):
-        if self.action == 'destroy':
-            return [IsAdminOrChief()]
-        return [IsStaffLevel()]
+    permission_classes = [IsStaffLevel]
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
@@ -135,7 +162,8 @@ class DashboardSummaryView(APIView):
     permission_classes = [IsStaffLevel]
 
     def get(self, request):
-        residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').all()
+        # Только НЕ архивные резиденты попадают в дашборд
+        residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').filter(is_archived=False)
         result = []
         for res in residents:
             tasks_list = list(res.tasks.all())

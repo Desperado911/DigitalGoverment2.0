@@ -16,6 +16,7 @@ import { DynamicsChart } from "./DynamicsChart";
 import { DynamicsStatusMark } from "./DynamicsStatusMark";
 import { TaskItemRow } from "./TaskItemRow";
 import { createTask } from "../api/create-task";
+import { archiveResident, unarchiveResident } from "../api/archive-resident";
 import {
   createResidentFunction,
   deleteResidentFunction,
@@ -52,6 +53,8 @@ export function ResidentDetailScreen({
 
   const [activeTab, setActiveTab] = useState<"tasks" | "dynamics" | "functions" | null>("tasks");
   const [isEditing, setIsEditing] = useState(false);
+  const [showArchiveModal, setShowArchiveModal] = useState(false);
+  const [archiveLoading, setArchiveLoading] = useState(false);
 
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState("");
@@ -137,17 +140,104 @@ export function ResidentDetailScreen({
 
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <PanelTitle>Карточка резидента</PanelTitle>
+          <div className="flex items-center gap-2">
+            <PanelTitle>Карточка резидента</PanelTitle>
+            {resident.data?.is_archived ? (
+              <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                В архиве
+              </span>
+            ) : null}
+          </div>
           {resident.data && !isEditing ? (
-            <Button
-              variant="secondary"
-              className="px-3 py-1.5 text-xs font-medium"
-              onClick={() => setIsEditing(true)}
-            >
-              Редактировать
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                className="px-3 py-1.5 text-xs font-medium"
+                onClick={() => setIsEditing(true)}
+              >
+                Редактировать
+              </Button>
+              {resident.data.is_archived ? (
+                <Button
+                  variant="ghost"
+                  className="px-3 py-1.5 text-xs font-medium text-primary"
+                  disabled={archiveLoading}
+                  onClick={async () => {
+                    setArchiveLoading(true);
+                    try {
+                      await unarchiveResident(residentId);
+                      queryClient.invalidateQueries({ queryKey: residentKeys.detail(residentId) });
+                      queryClient.invalidateQueries({ queryKey: residentKeys.archivedList() });
+                      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+                    } finally {
+                      setArchiveLoading(false);
+                    }
+                  }}
+                >
+                  {archiveLoading ? "…" : "Вернуть из архива"}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="px-3 py-1.5 text-xs font-medium text-amber-600 hover:text-amber-700"
+                  onClick={() => setShowArchiveModal(true)}
+                >
+                  В архив
+                </Button>
+              )}
+            </div>
           ) : null}
         </div>
+
+        {/* Archive confirmation modal */}
+        {showArchiveModal && resident.data ? (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+            onClick={() => setShowArchiveModal(false)}
+          >
+            <div
+              className="mx-4 w-full max-w-md rounded-xl border border-border bg-panel p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="mb-3 text-base font-semibold text-foreground">Отправить в архив</h3>
+              <p className="mb-5 text-sm text-muted-foreground">
+                Отправить резидента{" "}
+                <span className="font-semibold text-foreground">«{resident.data.full_name}»</span>{" "}
+                в архив? Он пропадёт из списка резидентов, но все данные сохранятся,
+                его можно вернуть из архива.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  className="px-4 py-2 text-sm"
+                  onClick={() => setShowArchiveModal(false)}
+                  disabled={archiveLoading}
+                >
+                  Отмена
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="px-4 py-2 text-sm bg-amber-600 text-white hover:bg-amber-700"
+                  disabled={archiveLoading}
+                  onClick={async () => {
+                    setArchiveLoading(true);
+                    try {
+                      await archiveResident(residentId);
+                      queryClient.invalidateQueries({ queryKey: residentKeys.detail(residentId) });
+                      queryClient.invalidateQueries({ queryKey: residentKeys.archivedList() });
+                      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+                      setShowArchiveModal(false);
+                    } finally {
+                      setArchiveLoading(false);
+                    }
+                  }}
+                >
+                  {archiveLoading ? "Архивирование…" : "В архив"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
         <FetchState isPending={resident.isPending} error={resident.error}>
           {resident.data ? (
             isEditing ? (

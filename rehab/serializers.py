@@ -20,7 +20,8 @@ class ResidentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Resident
-        fields = ('id', 'person', 'full_name', 'current_status', 'admission_date', 'curator', 'notes')
+        fields = ('id', 'person', 'full_name', 'current_status', 'admission_date', 'curator', 'notes',
+                  'is_archived', 'archived_at')
 
 
 class ResidentCreateSerializer(serializers.Serializer):
@@ -28,7 +29,7 @@ class ResidentCreateSerializer(serializers.Serializer):
     phone = serializers.CharField(required=False, allow_blank=True, default='')
     iin = serializers.CharField(required=False, allow_blank=True, default='')
     id_number = serializers.CharField(required=False, allow_blank=True, default='')
-    birth_date = serializers.DateField(required=True, allow_null=False)
+    birth_date = serializers.DateField(required=False, allow_null=True, default=None)
     admission_date = serializers.DateField(required=True, allow_null=False)
     notes = serializers.CharField(required=False, allow_blank=True, default='')
 
@@ -42,7 +43,7 @@ class ResidentCreateSerializer(serializers.Serializer):
         phone = validated_data.get('phone') or ''
         iin = validated_data.get('iin') or ''
         id_number = validated_data.get('id_number') or ''
-        birth_date = validated_data['birth_date']
+        birth_date = validated_data.get('birth_date')
         admission_date = validated_data['admission_date']
         notes = validated_data.get('notes') or ''
 
@@ -85,7 +86,7 @@ class ResidentUpdateSerializer(serializers.Serializer):
     phone = serializers.CharField(required=False, allow_blank=True)
     iin = serializers.CharField(required=False, allow_blank=True)
     id_number = serializers.CharField(required=False, allow_blank=True)
-    birth_date = serializers.DateField(required=False, allow_null=False)
+    birth_date = serializers.DateField(required=False, allow_null=True)
     admission_date = serializers.DateField(required=False, allow_null=False)
     notes = serializers.CharField(required=False, allow_blank=True)
 

@@ -35,8 +35,8 @@ export function CreateResidentForm({
     mutationFn: () => {
       return createResident({
         full_name: fullName.trim(),
-        birth_date: birthDate,
         admission_date: admissionDate,
+        ...(birthDate ? { birth_date: birthDate } : {}),
         ...(phone.trim() ? { phone: phone.trim() } : {}),
         ...(iin.trim() ? { iin: iin.trim() } : {}),
         ...(idNumber.trim() ? { id_number: idNumber.trim() } : {}),
@@ -67,10 +67,6 @@ export function CreateResidentForm({
     e.preventDefault();
     if (!fullName.trim()) {
       setValidationError("ФИО — обязательное поле.");
-      return;
-    }
-    if (!birthDate) {
-      setValidationError("Дата рождения — обязательное поле.");
       return;
     }
     if (!admissionDate) {
@@ -131,20 +127,12 @@ export function CreateResidentForm({
         </div>
 
         <div>
-          <FieldLabel htmlFor="birth_date">
-            Дата рождения <span className="text-risk">*</span>
-          </FieldLabel>
+          <FieldLabel htmlFor="birth_date">Дата рождения (необязательно)</FieldLabel>
           <TextField
             id="birth_date"
             type="date"
             value={birthDate}
-            onChange={(e) => {
-              setBirthDate(e.target.value);
-              if (validationError && e.target.value) {
-                setValidationError(null);
-              }
-            }}
-            required
+            onChange={(e) => setBirthDate(e.target.value)}
           />
         </div>
 

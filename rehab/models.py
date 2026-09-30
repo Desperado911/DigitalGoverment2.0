@@ -26,6 +26,8 @@ class Resident(models.Model):
         related_name='curated_residents', verbose_name='Основной куратор',
     )
     notes = models.TextField('Заметки', blank=True)
+    is_archived = models.BooleanField('В архиве', default=False)
+    archived_at = models.DateTimeField('Дата архивирования', null=True, blank=True)
 
     class Meta:
         verbose_name = 'Резидент'

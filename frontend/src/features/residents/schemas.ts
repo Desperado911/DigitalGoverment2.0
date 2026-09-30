@@ -8,13 +8,15 @@ export const residentSchema = z.object({
   admission_date: z.string(),
   curator: z.number().nullable(),
   notes: z.string(),
+  is_archived: z.boolean(),
+  archived_at: z.string().nullable(),
 });
 
 export type Resident = z.infer<typeof residentSchema>;
 
 export interface CreateResidentPayload {
   full_name: string;
-  birth_date: string;
+  birth_date?: string;
   admission_date: string;
   phone?: string;
   iin?: string;

@@ -7,6 +7,7 @@ import { Button } from "@/shared/components/Button";
 import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
 
+import { deleteTask } from "../api/delete-task";
 import {
   createTaskAcceptanceRecord,
   deleteTaskAcceptanceRecord,
@@ -15,7 +16,7 @@ import {
 } from "../api/task-acceptance-records";
 import { updateTask } from "../api/update-task";
 import { residentKeys } from "../queries";
-import type { AcceptanceStatus, Task, TaskAcceptanceRecord } from "../schemas";
+import type { Task, TaskAcceptanceRecord } from "../schemas";
 
 interface TaskItemRowProps {
   task: Task;
@@ -24,6 +25,7 @@ interface TaskItemRowProps {
 export function TaskItemRow({ task }: TaskItemRowProps) {
   const queryClient = useQueryClient();
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   // Task level status
   const [taskStatus, setTaskStatus] = useState<Task["status"]>(task.status);
@@ -44,6 +46,15 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
     queryKey: ["task-acceptance-records", task.id],
     queryFn: () => listTaskAcceptanceRecords(task.id),
     enabled: isExpanded,
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: () => deleteTask(task.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: residentKeys.tasks() });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      setIsConfirmingDelete(false);
+    },
   });
 
   const updateTaskMutation = useMutation({
@@ -137,18 +148,6 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
     }
   };
 
-  const getStatusBadgeClass = (status: AcceptanceStatus) => {
-    switch (status) {
-      case "accepted":
-        return "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
-      case "rejected":
-        return "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30";
-      case "pending":
-      default:
-        return "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
-    }
-  };
-
   return (
     <div className="border-b border-border py-3 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -177,8 +176,54 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
           >
             {isExpanded ? "Скрыть" : "Открыть"}
           </Button>
+
+          <Button
+            variant="ghost"
+            className="px-2.5 py-1 text-xs text-risk/80 hover:text-risk"
+            onClick={() => setIsConfirmingDelete(true)}
+          >
+            Удалить
+          </Button>
         </div>
       </div>
+
+      {isConfirmingDelete ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-lg border border-border bg-panel p-6 shadow-lg">
+            <h3 className="text-base font-semibold text-foreground">
+              Подтверждение удаления
+            </h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Удалить задание «{task.title}»? Вместе с ним удалится журнал принятия и история статусов. Это нельзя отменить.
+            </p>
+            {deleteTaskMutation.error ? (
+              <p className="mt-2 text-xs text-risk" role="alert">
+                {deleteTaskMutation.error.message}
+              </p>
+            ) : null}
+            <div className="mt-6 flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="ghost"
+                className="px-3 py-1.5 text-xs"
+                onClick={() => setIsConfirmingDelete(false)}
+                disabled={deleteTaskMutation.isPending}
+              >
+                Отмена
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="border-risk bg-risk text-white hover:bg-risk/90 px-3 py-1.5 text-xs font-medium"
+                onClick={() => deleteTaskMutation.mutate()}
+                disabled={deleteTaskMutation.isPending}
+              >
+                {deleteTaskMutation.isPending ? "Удаление…" : "Удалить"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {isExpanded ? (
         <div className="mt-3 rounded-md border border-border bg-muted/20 p-4 text-sm">
@@ -313,14 +358,7 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
                   key={record.id}
                   className="flex flex-col gap-1.5 rounded-md border border-border bg-background p-3 text-xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`rounded border px-2 py-0.5 text-[11px] font-medium ${getStatusBadgeClass(
-                        record.status,
-                      )}`}
-                    >
-                      {record.status_display}
-                    </span>
+                  <div className="flex items-center justify-end gap-2">
                     <div className="flex gap-2">
                       <Button
                         variant="ghost"

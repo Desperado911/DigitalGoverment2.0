@@ -74,10 +74,6 @@ export function EditResidentForm({
       setValidationError("ФИО — обязательное поле.");
       return;
     }
-    if (!birthDate) {
-      setValidationError("Дата рождения — обязательное поле.");
-      return;
-    }
     if (!admissionDate) {
       setValidationError("Дата поступления — обязательное поле.");
       return;
@@ -136,20 +132,12 @@ export function EditResidentForm({
         </div>
 
         <div>
-          <FieldLabel htmlFor="edit_birth_date">
-            Дата рождения <span className="text-risk">*</span>
-          </FieldLabel>
+          <FieldLabel htmlFor="edit_birth_date">Дата рождения (необязательно)</FieldLabel>
           <TextField
             id="edit_birth_date"
             type="date"
             value={birthDate}
-            onChange={(e) => {
-              setBirthDate(e.target.value);
-              if (validationError && e.target.value) {
-                setValidationError(null);
-              }
-            }}
-            required
+            onChange={(e) => setBirthDate(e.target.value)}
           />
         </div>
 

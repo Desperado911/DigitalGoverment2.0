@@ -22,7 +22,6 @@ interface NavItem {
 const navItems: NavItem[] = [
   { href: "/", label: "Дашборд", visible: () => true },
   { href: "/people", label: "Люди", visible: () => true },
-  { href: "/residents", label: "Резиденты", visible: () => true },
   { href: "/shifts", label: "Смены", visible: () => true },
   {
     href: "/relapse-risk",

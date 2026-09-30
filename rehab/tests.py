@@ -6,7 +6,9 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from people.models import Person, Status, StatusHistory
-from rehab.models import Resident, ResidentFunction, Task, TechNote
+from rehab.models import (
+    Resident, ResidentFunction, Task, TaskAcceptanceRecord, TaskStatusHistory, TechNote,
+)
 
 User = get_user_model()
 
@@ -105,15 +107,15 @@ class ResidentCreateEndpointTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('full_name', response.json())
 
-    def test_create_resident_missing_birth_date(self):
-        """Валидация: попытка создать резидента без birth_date возвращает 400 Bad Request."""
+    def test_create_resident_without_birth_date(self):
+        """Создание резидента без birth_date должно проходить успешно."""
         payload = {
             'full_name': 'Тестов Тест',
             'admission_date': '2026-01-01',
         }
         response = self.client.post(self.url, payload, format='json')
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('birth_date', response.json())
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.json()['person']['birth_date'])
 
     def test_create_resident_missing_admission_date(self):
         """Валидация: попытка создать резидента без admission_date возвращает 400 Bad Request."""
@@ -438,3 +440,123 @@ class TaskAcceptanceRecordEndpointTests(TestCase):
         records = list_res.json()
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]['sphere'], 'Математика')
+
+
+class TaskDeleteEndpointTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff_user = User.objects.create_user(
+            username='staff_test',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        person = Person.objects.create(full_name='Тестов Резидент', birth_date='1990-01-01')
+        resident = Resident.objects.create(person=person, admission_date='2026-01-01')
+        self.task = Task.objects.create(resident=resident, title='Задание для удаления')
+        self.record = TaskAcceptanceRecord.objects.create(
+            task=self.task,
+            sphere='Тест',
+            comment='Запись принятия',
+        )
+        self.history = TaskStatusHistory.objects.create(
+            task=self.task,
+            from_status='issued',
+            to_status='in_progress',
+        )
+
+    def test_delete_task_success_and_cascade(self):
+        """Успешное удаление задания (DELETE /api/tasks/{id}/) и каскадное удаление связанных записей."""
+        self.client.force_authenticate(user=self.staff_user)
+        response = self.client.delete(f'/api/tasks/{self.task.id}/')
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Task.objects.filter(id=self.task.id).exists())
+        self.assertFalse(TaskAcceptanceRecord.objects.filter(id=self.record.id).exists())
+        self.assertFalse(TaskStatusHistory.objects.filter(id=self.history.id).exists())
+
+    def test_delete_task_unauthorized(self):
+        """Запрос на удаление без аутентификации должен возвращать 401 Unauthorized."""
+        response = self.client.delete(f'/api/tasks/{self.task.id}/')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertTrue(Task.objects.filter(id=self.task.id).exists())
+
+
+
+class ResidentArchiveEndpointTests(TestCase):
+    """Тесты архивирования резидентов."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.staff_user = User.objects.create_user(
+            username='staff_archive',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_authenticate(user=self.staff_user)
+        person = Person.objects.create(full_name='Архивный Резидент', birth_date='1990-01-01')
+        self.resident = Resident.objects.create(person=person, admission_date='2026-01-01')
+
+    def test_archive_resident(self):
+        """POST /api/residents/{id}/archive/ переводит резидента в архив."""
+        res = self.client.post(f'/api/residents/{self.resident.id}/archive/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.json()
+        self.assertTrue(data['is_archived'])
+        self.assertIsNotNone(data['archived_at'])
+        self.resident.refresh_from_db()
+        self.assertTrue(self.resident.is_archived)
+
+    def test_unarchive_resident(self):
+        """POST /api/residents/{id}/unarchive/ возвращает резидента из архива."""
+        from django.utils import timezone as tz
+        self.resident.is_archived = True
+        self.resident.archived_at = tz.now()
+        self.resident.save()
+        res = self.client.post(f'/api/residents/{self.resident.id}/unarchive/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.json()
+        self.assertFalse(data['is_archived'])
+        self.assertIsNone(data['archived_at'])
+        self.resident.refresh_from_db()
+        self.assertFalse(self.resident.is_archived)
+
+    def test_archived_not_in_default_list(self):
+        """Архивный резидент НЕ попадает в обычный список GET /api/residents/."""
+        from django.utils import timezone as tz
+        self.resident.is_archived = True
+        self.resident.archived_at = tz.now()
+        self.resident.save()
+        res = self.client.get('/api/residents/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = [r['id'] for r in res.json()]
+        self.assertNotIn(self.resident.id, ids)
+
+    def test_archived_in_archived_list(self):
+        """Архивный резидент попадает в ?archived=true и не в обычный список."""
+        from django.utils import timezone as tz
+        self.resident.is_archived = True
+        self.resident.archived_at = tz.now()
+        self.resident.save()
+        person2 = Person.objects.create(full_name='Активный Резидент', birth_date='1990-01-01')
+        Resident.objects.create(person=person2, admission_date='2026-01-01')
+        archived_res = self.client.get('/api/residents/?archived=true')
+        self.assertEqual(archived_res.status_code, status.HTTP_200_OK)
+        archived_ids = [r['id'] for r in archived_res.json()]
+        self.assertIn(self.resident.id, archived_ids)
+        self.assertEqual(len(archived_ids), 1)
+        active_res = self.client.get('/api/residents/')
+        active_ids = [r['id'] for r in active_res.json()]
+        self.assertNotIn(self.resident.id, active_ids)
+
+    def test_archived_excluded_from_dashboard(self):
+        """Архивный резидент НЕ попадает в /api/dashboard-summary/."""
+        from django.utils import timezone as tz
+        self.resident.is_archived = True
+        self.resident.archived_at = tz.now()
+        self.resident.save()
+        res = self.client.get('/api/dashboard-summary/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = [r['id'] for r in res.json()]
+        self.assertNotIn(self.resident.id, ids)
+        self.assertEqual(len(ids), 0)

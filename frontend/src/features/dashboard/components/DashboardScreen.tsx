@@ -307,6 +307,9 @@ export function DashboardScreen() {
   const [residentsView, setResidentsView] = useState<"active" | "archive">("active");
   const [isCreatingResident, setIsCreatingResident] = useState(false);
 
+  // Поисковый запрос по ФИО резидента
+  const [searchQuery, setSearchQuery] = useState("");
+
   // Archive modal state
   const [archiveTarget, setArchiveTarget] = useState<DashboardSummaryItem | null>(null);
   const [archiveLoading, setArchiveLoading] = useState(false);
@@ -326,6 +329,15 @@ export function DashboardScreen() {
     },
     enabled: residentsView === "archive",
   });
+
+  // Фильтрация резидентов по ФИО (без учета регистра)
+  const filteredActiveResidents = (summaryQuery.data ?? []).filter((r) =>
+    r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+
+  const filteredArchivedResidents = (archivedQuery.data ?? []).filter((r) =>
+    r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
 
   // Tech Notes Query
   const techNotesQuery = useQuery({
@@ -504,6 +516,16 @@ export function DashboardScreen() {
             </div>
           ) : null}
 
+          {/* Поиск резидента по ФИО */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <TextField
+              placeholder="Поиск резидента по ФИО..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="max-w-xs text-xs"
+            />
+          </div>
+
           {/* Active residents table */}
           {residentsView === "active" ? (
             <div className="mt-4 overflow-x-auto">
@@ -575,9 +597,13 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={summaryQuery.data ?? []}
+                  rows={filteredActiveResidents}
                   getRowId={(row) => row.id}
-                  empty="Резиденты отсутствуют."
+                  empty={
+                    searchQuery.trim()
+                      ? "Ничего не найдено"
+                      : "Резиденты отсутствуют."
+                  }
                 />
               </FetchState>
             </div>
@@ -629,9 +655,13 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={archivedQuery.data ?? []}
+                  rows={filteredArchivedResidents}
                   getRowId={(row) => row.id}
-                  empty="Архив пуст."
+                  empty={
+                    searchQuery.trim()
+                      ? "Ничего не найдено"
+                      : "Архив пуст."
+                  }
                 />
               </FetchState>
             </div>

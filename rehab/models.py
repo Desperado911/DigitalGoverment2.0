@@ -204,6 +204,7 @@ class AIDynamics(models.Model):
 
 
 class ResidentFunction(models.Model):
+    vacated = models.BooleanField(default=False)
     resident = models.ForeignKey(
         Resident, on_delete=models.CASCADE, related_name='functions',
         verbose_name='Резидент',

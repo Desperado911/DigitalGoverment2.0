@@ -133,6 +133,21 @@ class ResidentFunctionViewSet(viewsets.ModelViewSet):
     serializer_class = ResidentFunctionSerializer
     permission_classes = [IsStaffLevel]
 
+    @action(detail=False, methods=['get'])
+    def duties(self, request):
+        assignments = latest_duty_assignments(timezone.localdate())
+        return Response(self.get_serializer(assignments, many=True).data)
+
+    @action(detail=True, methods=['post'])
+    def vacate(self, request, pk=None):
+        assignment = self.get_object()
+        if not assignment.vacated:
+            today = timezone.localdate()
+            assignment.date_removed = min(assignment.date_removed or today, today)
+            assignment.vacated = True
+            assignment.save(update_fields=['date_removed', 'vacated'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     def get_queryset(self):
         queryset = super().get_queryset()
         resident_id = self.request.query_params.get('resident')
@@ -161,6 +176,9 @@ class TechNoteViewSet(viewsets.ModelViewSet):
 # Alternative role names used in existing assignments.
 DUTY_ROLE_ALIASES = {
     'начальникслужбыоздоровления': 'нсо',
+    'кварц': 'кварцовщик',
+    'массзат': 'масзат',
+    'святлечек': 'светлячок',
     'шк': 'шефкухни',
     'шефповар': 'шефкухни',
     'хд': 'хозяиндома',
@@ -173,6 +191,49 @@ DUTY_ROLE_ALIASES = {
 }
 
 
+DUTY_ROLE_NAMES = {
+    'президент': 'Президент',
+    'нсо': 'Н.С.О',
+    'шефкухни': 'Шеф Кухни',
+    'хозяиндома': 'Хозяин Дома',
+    'айболит': 'Айболит',
+    'выдответ': 'Выд.Ответ.',
+    'шрр': 'Ш.Р.Р.',
+    'фотокор': 'Фотокор',
+    'огородник': 'Огородник',
+    'бпк': 'Б.П.К.',
+    'челогня': 'Чел.огня',
+    'чайханчик': 'Чайханчик',
+    'дискомен': 'Дискомен',
+    'физорг': 'Физорг',
+    'масзат': 'Мас.зат.',
+    'хрвр': 'Хр.вр.',
+    'цветовод': 'Цветовод',
+    'животновод': 'Животновод',
+    'светлячок': 'Светлячок',
+    'бухгалтер': 'Бухгалтер',
+    'кварцовщик': 'Кварцовщик',
+}
+
+
+def latest_duty_assignments(today):
+    latest_by_role = {}
+    for assignment in ResidentFunction.objects.filter(
+        date_received__lte=today,
+    ).select_related('resident__person').order_by('-date_received', '-id'):
+        if assignment.date_removed and assignment.date_removed < assignment.date_received:
+            continue
+        name = assignment.name.strip().lower()
+        if name in ('', 'нет', '-', '—', 'none'):
+            continue
+        key = ''.join(char for char in name if not char.isspace() and char not in '._-')
+        role = DUTY_ROLE_ALIASES.get(key, key)
+        assignment.name = DUTY_ROLE_NAMES.get(role, assignment.name)
+        latest_by_role.setdefault(role, assignment)
+
+    return [a for a in latest_by_role.values() if not a.vacated and not a.resident.is_archived]
+
+
 class DashboardSummaryView(APIView):
     permission_classes = [IsStaffLevel]
 
@@ -181,20 +242,8 @@ class DashboardSummaryView(APIView):
         residents = Resident.objects.select_related('person').prefetch_related('tasks').filter(is_archived=False)
         result = []
         today = timezone.localdate()
-        latest_by_role = {}
-        for assignment in ResidentFunction.objects.filter(
-            resident__is_archived=False, date_received__lte=today,
-        ).order_by('-date_received', '-id'):
-            if assignment.date_removed and assignment.date_removed < assignment.date_received:
-                continue
-            name = assignment.name.strip().lower()
-            if name in ('', 'нет', '-', '—', 'none'):
-                continue
-            key = ''.join(char for char in name if not char.isspace() and char not in '._-')
-            latest_by_role.setdefault(DUTY_ROLE_ALIASES.get(key, key), assignment)
-
         by_resident = {}
-        for assignment in latest_by_role.values():
+        for assignment in latest_duty_assignments(today):
             if assignment.date_removed is None or assignment.date_removed >= today:
                 by_resident.setdefault(assignment.resident_id, []).append(assignment)
 

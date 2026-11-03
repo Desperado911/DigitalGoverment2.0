@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listResidents } from "@/features/residents/api/residents";
-import type { Resident } from "@/features/residents/schemas";
 import { formatDate } from "@/shared/utils/format-date";
 
 import {
@@ -9,7 +8,7 @@ import {
   fetchAllDutyAssignments,
   vacateDutyRole,
 } from "./api/functions";
-import { DUTY_ROLES, type DutyRoleConfig } from "./constants";
+import { DUTY_ROLES } from "./constants";
 import type { AssignRolePayload, DutyRoleViewItem } from "./schemas";
 import { computeDutyStatus, getTodayISO } from "./utils";
 
@@ -17,20 +16,6 @@ export const dutyRoleKeys = {
   all: ["duty-roles"] as const,
   list: () => [...dutyRoleKeys.all, "list"] as const,
 };
-
-function normalizeName(str: string): string {
-  return str.toLowerCase().replace(/[\s\.\-_]/g, "");
-}
-
-function matchesRole(recordName: string, config: DutyRoleConfig): boolean {
-  const normRecord = normalizeName(recordName);
-  if (normRecord === normalizeName(config.name)) return true;
-
-  if (config.aliases) {
-    return config.aliases.some((alias) => normalizeName(alias) === normRecord);
-  }
-  return false;
-}
 
 export function useDutyRolesQuery() {
   const residentsQuery = useQuery({
@@ -44,30 +29,12 @@ export function useDutyRolesQuery() {
   });
 
   const activeResidents = residentsQuery.data ?? [];
-  const activeResidentIds = new Set(activeResidents.map((r: Resident) => r.id));
   const rawFunctions = functionsQuery.data ?? [];
   const todayStr = getTodayISO();
 
   // Сопоставляем каждый из 21 предопределённых постов с текущим назначением
   const items: DutyRoleViewItem[] = DUTY_ROLES.map((config) => {
-    // Ищем записи, относящиеся к этой функции
-    const matchingRecords = rawFunctions.filter(
-      (f) => matchesRole(f.name, config) && activeResidentIds.has(f.resident)
-        && (!f.date_removed || f.date_removed >= f.date_received),
-    );
-
-    // Сортируем: сначала активные (срок не истёк или без срока), затем по дате
-    matchingRecords.sort((a, b) => {
-      const isCurrent = (record: typeof a) =>
-        record.date_received <= todayStr && (!record.date_removed || record.date_removed >= todayStr);
-      return (
-        Number(isCurrent(b)) - Number(isCurrent(a)) ||
-        new Date(b.date_received).getTime() - new Date(a.date_received).getTime() ||
-        b.id - a.id
-      );
-    });
-
-    const assignment = matchingRecords[0] ?? null;
+    const assignment = rawFunctions.find((record) => record.name === config.name) ?? null;
 
     if (!assignment) {
       return {

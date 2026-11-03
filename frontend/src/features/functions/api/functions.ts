@@ -1,15 +1,14 @@
 import {
   createResidentFunction,
-  deleteResidentFunction,
-  listResidentFunctions,
   updateResidentFunction,
 } from "@/features/residents/api/resident-functions";
-import type { ResidentFunctionRecord } from "@/features/residents/schemas";
+import { apiRequest } from "@/shared/api/client";
+import { residentFunctionSchema, type ResidentFunctionRecord } from "@/features/residents/schemas";
 import { addDaysToDate, getTodayISO } from "../utils";
 import type { AssignRolePayload } from "../schemas";
 
 export async function fetchAllDutyAssignments(): Promise<ResidentFunctionRecord[]> {
-  return listResidentFunctions();
+  return residentFunctionSchema.array().parse(await apiRequest("/resident-functions/duties/"));
 }
 
 /**
@@ -59,6 +58,6 @@ export async function extendDutyRoleByWeek(
  * Снять резидента с функции (освободить позицию).
  */
 export async function vacateDutyRole(assignmentId: number): Promise<void> {
-  return deleteResidentFunction(assignmentId);
+  await apiRequest(`/resident-functions/${assignmentId}/vacate/`, { method: "POST" });
 }
 

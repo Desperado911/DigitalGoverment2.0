@@ -426,6 +426,20 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertEqual(rows[holders[1].id]['function'], 'Президент')
         self.assertEqual(rows[holders[1].id]['function_period'], '2026-10-27 — н.в.')
 
+    def test_handover_and_vacating_do_not_restore_old_holder(self, _localdate):
+        for name, role, start in [('Первый', 'кварц', '2026-10-20'), ('Второй', 'Кварцовщик', '2026-11-03')]:
+            person = Person.objects.create(full_name=name, birth_date='1990-01-01')
+            resident = Resident.objects.create(person=person, admission_date='2026-01-01')
+            latest = ResidentFunction.objects.create(resident=resident, name=role, date_received=start)
+        url = '/api/resident-functions/duties/'
+        self.assertEqual([row['id'] for row in self.client.get(url).json()], [latest.id])
+        rows = self.client.get(self.url).json()
+        self.assertEqual([r['full_name'] for r in rows if r['function']], ['Второй'])
+        self.assertEqual(self.client.post(f'/api/resident-functions/{latest.id}/vacate/').status_code, 204)
+        self.assertEqual(self.client.get(url).json(), [])
+        self.assertFalse(any(r['function'] for r in self.client.get(self.url).json()))
+        self.assertEqual(ResidentFunction.objects.count(), 2)
+
     def test_dashboard_summary_no_function(self, _localdate):
         """Резидент без функции возвращает function=null."""
         person = Person.objects.create(full_name='Без Функции', birth_date='1990-01-01')

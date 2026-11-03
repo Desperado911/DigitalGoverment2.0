@@ -414,6 +414,18 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertIn('2026-11-24', data[0]['function_period'])
         self.assertIn('2026-11-17', data[0]['function_period'])
 
+    def test_dashboard_only_shows_latest_holder_and_period(self, _localdate):
+        holders = [
+            Resident.objects.create(person=Person.objects.create(full_name=name, birth_date='1990-01-01'), admission_date='2026-01-01')
+            for name in ('Первый', 'Второй')
+        ]
+        for resident, start in [(holders[0], '2026-10-01'), (holders[1], '2026-10-20'), (holders[1], '2026-10-27')]:
+            ResidentFunction.objects.create(resident=resident, name='Президент', date_received=start)
+        rows = {row['id']: row for row in self.client.get(self.url).json()}
+        self.assertIsNone(rows[holders[0].id]['function_period'])
+        self.assertEqual(rows[holders[1].id]['function'], 'Президент')
+        self.assertEqual(rows[holders[1].id]['function_period'], '2026-10-27 — н.в.')
+
     def test_dashboard_summary_no_function(self, _localdate):
         """Резидент без функции возвращает function=null."""
         person = Person.objects.create(full_name='Без Функции', birth_date='1990-01-01')

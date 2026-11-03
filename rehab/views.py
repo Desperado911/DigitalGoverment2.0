@@ -158,42 +158,52 @@ class TechNoteViewSet(viewsets.ModelViewSet):
         )
 
 
+# Alternative role names used in existing assignments.
+DUTY_ROLE_ALIASES = {
+    'начальникслужбыоздоровления': 'нсо',
+    'шк': 'шефкухни',
+    'шефповар': 'шефкухни',
+    'хд': 'хозяиндома',
+    'медик': 'айболит',
+    'выдающийответственный': 'выдответ',
+    'фотокорреспондент': 'фотокор',
+    'человекогня': 'челогня',
+    'мастерзатей': 'масзат',
+    'хранительвремени': 'хрвр',
+}
+
+
 class DashboardSummaryView(APIView):
     permission_classes = [IsStaffLevel]
 
     def get(self, request):
         # Только НЕ архивные резиденты попадают в дашборд
-        residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').filter(is_archived=False)
+        residents = Resident.objects.select_related('person').prefetch_related('tasks').filter(is_archived=False)
         result = []
         today = timezone.localdate()
+        latest_by_role = {}
+        for assignment in ResidentFunction.objects.filter(
+            resident__is_archived=False, date_received__lte=today,
+        ).order_by('-date_received', '-id'):
+            if assignment.date_removed and assignment.date_removed < assignment.date_received:
+                continue
+            name = assignment.name.strip().lower()
+            if name in ('', 'нет', '-', '—', 'none'):
+                continue
+            key = ''.join(char for char in name if not char.isspace() and char not in '._-')
+            latest_by_role.setdefault(DUTY_ROLE_ALIASES.get(key, key), assignment)
+
+        by_resident = {}
+        for assignment in latest_by_role.values():
+            if assignment.date_removed is None or assignment.date_removed >= today:
+                by_resident.setdefault(assignment.resident_id, []).append(assignment)
+
         for res in residents:
             tasks_list = list(res.tasks.all())
             tasks_list.sort(key=lambda t: (t.issue_date, t.id), reverse=True)
             latest_task = tasks_list[0] if tasks_list else None
 
-            # Исключаем недействительные имена ('нет', '-', '—' и т.д.)
-            funcs_list = [
-                f for f in res.functions.all()
-                if f.date_received <= today and f.name and f.name.strip().lower() not in ('нет', '-', '—', 'none', '')
-            ]
-            funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
-
-            # Проверяем, есть ли функция, назначенная сегодня
-            has_newer = any(f.date_received == today for f in funcs_list)
-
-            # Актуальными считаются только те функции, срок которых ещё не истёк
-            active_funcs = []
-            for f in funcs_list:
-                if f.date_removed is None:
-                    active_funcs.append(f)
-                elif f.date_removed > today:
-                    active_funcs.append(f)
-                elif f.date_removed == today and (f.date_received == today or not has_newer):
-                    # Если срок оканчивается сегодня, но новая функция ещё не назначена
-                    active_funcs.append(f)
-
-            # Резидент может нести максимум 2 активные функции (самые свежие)
-            active_funcs = active_funcs[:2]
+            active_funcs = by_resident.get(res.id, [])[:2]
 
             func_name = None
             func_period = None
@@ -203,10 +213,7 @@ class DashboardSummaryView(APIView):
                 for f in active_funcs:
                     start_str = f.date_received.strftime('%Y-%m-%d')
                     end_str = f.date_removed.strftime('%Y-%m-%d') if f.date_removed else 'н.в.'
-                    if len(active_funcs) > 1:
-                        periods.append(f"{f.name}: {start_str} — {end_str}")
-                    else:
-                        periods.append(f"{start_str} — {end_str}")
+                    periods.append(f"{start_str} — {end_str}")
                 func_period = "; ".join(periods)
 
             result.append({

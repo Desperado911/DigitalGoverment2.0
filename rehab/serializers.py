@@ -227,6 +227,13 @@ class TechNoteSerializer(serializers.ModelSerializer):
 class ResidentFunctionSerializer(serializers.ModelSerializer):
     resident_name = serializers.CharField(source='resident.person.full_name', read_only=True)
 
+    def validate(self, attrs):
+        start = attrs.get('date_received', getattr(self.instance, 'date_received', None))
+        end = attrs.get('date_removed', getattr(self.instance, 'date_removed', None))
+        if start and end and end < start:
+            raise serializers.ValidationError({'date_removed': 'Дата окончания не может быть раньше даты начала.'})
+        return attrs
+
     class Meta:
         model = ResidentFunction
         fields = (

@@ -125,12 +125,21 @@ export function AssignFunctionModal({
       return;
     }
 
-    if (otherActiveRoles.length >= 2) {
+    if (dateRemoved < dateReceived) {
+      setError("Дата окончания не может быть раньше даты начала.");
+      return;
+    }
+    const editingPeriod = residentId === currentResidentId;
+    if (!editingPeriod && currentDateReceived && dateReceived < currentDateReceived) {
+      setError("Дата смены не может быть раньше начала предыдущего назначения.");
+      return;
+    }
+    if (!editingPeriod && otherActiveRoles.length >= 2) {
       setError("У этого резидента уже 2 активные функции (максимально разрешено). Сначала освободите одну из них.");
       return;
     }
 
-    if (otherActiveRoles.length === 1 && assignmentMode === "second") {
+    if (!editingPeriod && otherActiveRoles.length === 1 && assignmentMode === "second") {
       const confirmed = window.confirm(
         `Подтвердите назначение: выдать резиденту ${selectedResident?.full_name ?? ""} ВТОРУЮ функцию «${config.name}»?\nОн будет нести параллельно две функции: «${otherActiveRoles[0].config.name}» и «${config.name}».`
       );
@@ -145,8 +154,9 @@ export function AssignFunctionModal({
         dateRemoved,
         comment,
         currentAssignmentId,
+        editingPeriod,
         closeResidentPreviousFunctionId:
-          otherActiveRoles.length === 1 && assignmentMode === "replace"
+          !editingPeriod && otherActiveRoles.length === 1 && assignmentMode === "replace"
             ? otherActiveRoles[0].assignment?.id
             : undefined,
       });

@@ -23,6 +23,7 @@ export interface AssignRolePayload {
   dateReceived: string; // YYYY-MM-DD
   dateRemoved: string;  // YYYY-MM-DD
   comment?: string;
+  editingPeriod: boolean;
   currentAssignmentId?: number; // Предыдущий держатель этой должности (для закрытия срока)
   closeResidentPreviousFunctionId?: number; // Предыдущая должность выбранного резидента (если заменяем)
 }

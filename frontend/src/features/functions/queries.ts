@@ -52,12 +52,16 @@ export function useDutyRolesQuery() {
   const items: DutyRoleViewItem[] = DUTY_ROLES.map((config) => {
     // Ищем записи, относящиеся к этой функции
     const matchingRecords = rawFunctions.filter(
-      (f) => matchesRole(f.name, config) && activeResidentIds.has(f.resident),
+      (f) => matchesRole(f.name, config) && activeResidentIds.has(f.resident)
+        && (!f.date_removed || f.date_removed >= f.date_received),
     );
 
     // Сортируем: сначала активные (срок не истёк или без срока), затем по дате
     matchingRecords.sort((a, b) => {
+      const isCurrent = (record: typeof a) =>
+        record.date_received <= todayStr && (!record.date_removed || record.date_removed >= todayStr);
       return (
+        Number(isCurrent(b)) - Number(isCurrent(a)) ||
         new Date(b.date_received).getTime() - new Date(a.date_received).getTime() ||
         b.id - a.id
       );

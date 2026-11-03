@@ -174,12 +174,12 @@ class DashboardSummaryView(APIView):
             # Исключаем недействительные имена ('нет', '-', '—' и т.д.)
             funcs_list = [
                 f for f in res.functions.all()
-                if f.name and f.name.strip().lower() not in ('нет', '-', '—', 'none', '')
+                if f.date_received <= today and f.name and f.name.strip().lower() not in ('нет', '-', '—', 'none', '')
             ]
             funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
 
-            # Проверяем, есть ли функция, назначенная сегодня или позднее
-            has_newer = any(f.date_received >= today for f in funcs_list)
+            # Проверяем, есть ли функция, назначенная сегодня
+            has_newer = any(f.date_received == today for f in funcs_list)
 
             # Актуальными считаются только те функции, срок которых ещё не истёк
             active_funcs = []
@@ -188,7 +188,7 @@ class DashboardSummaryView(APIView):
                     active_funcs.append(f)
                 elif f.date_removed > today:
                     active_funcs.append(f)
-                elif f.date_removed == today and not has_newer:
+                elif f.date_removed == today and (f.date_received == today or not has_newer):
                     # Если срок оканчивается сегодня, но новая функция ещё не назначена
                     active_funcs.append(f)
 

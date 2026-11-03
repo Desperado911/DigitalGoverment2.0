@@ -305,6 +305,7 @@ export function DashboardScreen() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"residents" | "tech">("residents");
   const [residentsView, setResidentsView] = useState<"active" | "archive">("active");
+  const [residentSearch, setResidentSearch] = useState("");
   const [isCreatingResident, setIsCreatingResident] = useState(false);
 
   // Archive modal state
@@ -380,6 +381,8 @@ export function DashboardScreen() {
     }
   };
 
+  const searchTerm = residentSearch.trim().toLowerCase();
+  const matchesResident = (row: { full_name: string }) => row.full_name.toLowerCase().includes(searchTerm);
   const residentCount = summaryQuery.data?.length ?? 0;
   const techNotesCount = techNotesQuery.data?.length ?? 0;
 
@@ -512,6 +515,15 @@ export function DashboardScreen() {
             </div>
           ) : null}
 
+          <input
+            type="search"
+            aria-label="Поиск по имени резидента"
+            placeholder="Поиск по имени резидента"
+            value={residentSearch}
+            onChange={(event) => setResidentSearch(event.target.value)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:max-w-sm"
+          />
+
           {/* Active residents table */}
           {residentsView === "active" ? (
             <div className="mt-4 overflow-x-auto">
@@ -627,9 +639,9 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={summaryQuery.data ?? []}
+                  rows={(summaryQuery.data ?? []).filter(matchesResident)}
                   getRowId={(row) => row.id}
-                  empty="Резиденты отсутствуют."
+                  empty={searchTerm ? "Резиденты не найдены." : "Резиденты отсутствуют."}
                 />
               </FetchState>
             </div>
@@ -681,9 +693,9 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={archivedQuery.data ?? []}
+                  rows={(archivedQuery.data ?? []).filter(matchesResident)}
                   getRowId={(row) => row.id}
-                  empty="Архив пуст."
+                  empty={searchTerm ? "Резиденты не найдены." : "Архив пуст."}
                 />
               </FetchState>
             </div>

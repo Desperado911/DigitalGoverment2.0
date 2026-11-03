@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
@@ -334,6 +335,7 @@ class TechNoteEndpointTests(TestCase):
         self.assertFalse(TechNote.objects.filter(id=note.id).exists())
 
 
+@patch("rehab.views.timezone.localdate", return_value=date(2026, 11, 3))
 class DashboardSummaryEndpointTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -346,7 +348,7 @@ class DashboardSummaryEndpointTests(TestCase):
         self.client.force_authenticate(user=self.staff_user)
         self.url = '/api/dashboard-summary/'
 
-    def test_dashboard_summary(self):
+    def test_dashboard_summary(self, _localdate):
         person = Person.objects.create(full_name='Тестов Резидент', birth_date='1990-01-01')
         resident = Resident.objects.create(person=person, admission_date='2026-01-01', notes='Первичный ввод')
         Task.objects.create(resident=resident, title='Первое задание', issue_date='2026-09-10')
@@ -360,7 +362,7 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertEqual(data[0]['latest_task_title'], 'Первое задание')
         self.assertEqual(data[0]['notes'], 'Первичный ввод')
 
-    def test_dashboard_summary_includes_function_fields(self):
+    def test_dashboard_summary_includes_function_fields(self, _localdate):
         """Сводка включает поля function и function_period."""
         person = Person.objects.create(full_name='С Функцией', birth_date='1990-01-01')
         resident = Resident.objects.create(person=person, admission_date='2026-01-01')
@@ -379,7 +381,7 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertIn('2026-09-01', data[0]['function_period'])
         self.assertIn('н.в.', data[0]['function_period'])
 
-    def test_dashboard_summary_multiple_active_functions(self):
+    def test_dashboard_summary_multiple_active_functions(self, _localdate):
         """Резидент с несколькими функциями отображает обе."""
         person = Person.objects.create(full_name='Многофункциональный', birth_date='1990-01-01')
         resident = Resident.objects.create(person=person, admission_date='2026-01-01')
@@ -396,6 +398,14 @@ class DashboardSummaryEndpointTests(TestCase):
             date_removed='2026-11-17',
         )
 
+        for name, start, end in [
+            ('Будущая', '2026-11-04', None),
+            ('Завершённая', '2026-10-01', '2026-11-02'),
+        ]:
+            ResidentFunction.objects.create(
+                resident=resident, name=name, date_received=start, date_removed=end,
+            )
+
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
@@ -404,7 +414,7 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertIn('2026-11-24', data[0]['function_period'])
         self.assertIn('2026-11-17', data[0]['function_period'])
 
-    def test_dashboard_summary_no_function(self):
+    def test_dashboard_summary_no_function(self, _localdate):
         """Резидент без функции возвращает function=null."""
         person = Person.objects.create(full_name='Без Функции', birth_date='1990-01-01')
         Resident.objects.create(person=person, admission_date='2026-01-01')
@@ -415,7 +425,7 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertIsNone(data[0]['function'])
         self.assertIsNone(data[0]['function_period'])
 
-    def test_dashboard_summary_includes_task_date(self):
+    def test_dashboard_summary_includes_task_date(self, _localdate):
         """Сводка содержит latest_task_date и admission_date."""
         person = Person.objects.create(full_name='Дата Тест', birth_date='1990-01-01')
         resident = Resident.objects.create(person=person, admission_date='2026-05-15')

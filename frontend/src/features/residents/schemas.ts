@@ -51,10 +51,12 @@ export interface CreateResidentFunctionPayload {
   resident: number;
   name: string;
   date_received: string;
+  date_removed?: string | null;
   comment?: string;
 }
 
 export interface UpdateResidentFunctionPayload {
+  resident?: number;
   name?: string;
   date_received?: string;
   date_removed?: string | null;

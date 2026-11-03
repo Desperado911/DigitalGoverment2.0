@@ -165,6 +165,7 @@ class DashboardSummaryView(APIView):
         # Только НЕ архивные резиденты попадают в дашборд
         residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').filter(is_archived=False)
         result = []
+        today = timezone.localdate()
         for res in residents:
             tasks_list = list(res.tasks.all())
             tasks_list.sort(key=lambda t: (t.issue_date, t.id), reverse=True)
@@ -172,14 +173,27 @@ class DashboardSummaryView(APIView):
 
             funcs_list = list(res.functions.all())
             funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
-            active_func = next((f for f in funcs_list if f.date_removed is None), None)
-            current_func = active_func or (funcs_list[0] if funcs_list else None)
 
+            active_funcs = [
+                f for f in funcs_list
+                if f.date_removed is None or f.date_removed >= today
+            ]
+            if not active_funcs and funcs_list:
+                active_funcs = [funcs_list[0]]
+
+            func_name = None
             func_period = None
-            if current_func:
-                start_str = current_func.date_received.strftime('%Y-%m-%d')
-                end_str = current_func.date_removed.strftime('%Y-%m-%d') if current_func.date_removed else 'н.в.'
-                func_period = f'{start_str} — {end_str}'
+            if active_funcs:
+                func_name = ", ".join(f.name for f in active_funcs)
+                periods = []
+                for f in active_funcs:
+                    start_str = f.date_received.strftime('%Y-%m-%d')
+                    end_str = f.date_removed.strftime('%Y-%m-%d') if f.date_removed else 'н.в.'
+                    if len(active_funcs) > 1:
+                        periods.append(f"{f.name}: {start_str} — {end_str}")
+                    else:
+                        periods.append(f"{start_str} — {end_str}")
+                func_period = "; ".join(periods)
 
             result.append({
                 'id': res.id,
@@ -187,7 +201,7 @@ class DashboardSummaryView(APIView):
                 'admission_date': res.admission_date,
                 'latest_task_title': latest_task.title if latest_task else None,
                 'latest_task_date': latest_task.issue_date if latest_task else None,
-                'function': current_func.name if current_func else None,
+                'function': func_name,
                 'function_period': func_period,
                 'notes': res.notes or '',
             })

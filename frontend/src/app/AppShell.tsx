@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { logout, useMe, type Me } from "@/features/auth";
 import { Button } from "@/shared/components/Button";
@@ -22,6 +22,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { href: "/", label: "Дашборд", visible: () => true },
   { href: "/people", label: "Люди", visible: () => true },
+  { href: "/functions", label: "Функцийные", visible: () => true },
   { href: "/shifts", label: "Смены", visible: () => true },
   { href: "/lectures", label: "График лекций", visible: () => true },
   { href: "/trips", label: "График выездов", visible: () => true },
@@ -32,173 +33,142 @@ const navItems: NavItem[] = [
   },
 ];
 
-// Ключ для хранения состояния открытости панели в localStorage на ПК
-const STORAGE_KEY = "sidebar_open";
-
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
   const me = useMe();
-
-  // Состояние открыта/закрыта боковая панель (по умолчанию true для гидратации)
-  const [isOpen, setIsOpen] = useState(true);
-
-  // Восстановление состояния из localStorage после монтирования компонента
-  useEffect(() => {
-    try {
-      const isDesktop = window.innerWidth >= 1024;
-      if (isDesktop) {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved !== null) {
-          setIsOpen(saved === "true");
-        } else {
-          setIsOpen(true);
-        }
-      } else {
-        setIsOpen(false);
-      }
-    } catch {
-      // Игнорируем ошибки доступа к localStorage
-    }
-
-    // Отслеживаем изменения размера окна для адаптивного скрытия/открытия панели
-    const mediaQuery = window.matchMedia("(min-width: 1024px)");
-    const handleMediaChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY);
-          setIsOpen(saved !== null ? saved === "true" : true);
-        } catch {
-          setIsOpen(true);
-        }
-      } else {
-        setIsOpen(false);
-      }
-    };
-
-    mediaQuery.addEventListener("change", handleMediaChange);
-    return () => mediaQuery.removeEventListener("change", handleMediaChange);
-  }, []);
-
-  // Переключение состояния боковой панели по кнопке-гамбургеру
-  const toggleSidebar = () => {
-    setIsOpen((prev) => {
-      const next = !prev;
-      try {
-        if (window.innerWidth >= 1024) {
-          localStorage.setItem(STORAGE_KEY, String(next));
-        }
-      } catch {
-        // Игнорируем ошибки localStorage
-      }
-      return next;
-    });
-  };
-
-  // Закрытие панели при клике по пункту меню на узких экранах
-  const handleNavClick = () => {
-    if (window.innerWidth < 1024) {
-      setIsOpen(false);
-    }
-  };
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   if (!me.data) {
-    return children;
+    return (
+      <div className="min-h-screen w-full px-4 py-6 sm:px-8 md:px-12 max-w-7xl mx-auto">
+        {children}
+      </div>
+    );
   }
 
   const items = navItems.filter((item) => item.visible(me.data));
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      {/* Шапка с кнопкой-гамбургером и логотипом */}
-      <header className="sticky top-0 z-50 flex h-14 w-full items-center border-b border-border bg-panel px-4">
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label={isOpen ? "Закрыть меню" : "Открыть меню"}
-          className="flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="text-xl leading-none">☰</span>
-        </button>
-        <div className="ml-3 flex items-center gap-2">
-          <span className="font-serif text-lg font-semibold">Family Rehab</span>
-          <span className="hidden text-xs text-muted-foreground sm:inline">
-            Внутренний журнал
-          </span>
-        </div>
-      </header>
+    <div className="flex min-h-screen w-full overflow-x-hidden">
+      {/* Затемнение фона на мобильном при открытой панели */}
+      <div
+        className={cn(
+          "fixed inset-0 z-30 bg-black/50 backdrop-blur-xs transition-opacity duration-300 md:hidden",
+          sidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none",
+        )}
+        onClick={() => setSidebarOpen(false)}
+      />
 
-      {/* Затемнение фона для узких экранов при открытом меню */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 top-14 z-30 bg-black/50 transition-opacity lg:hidden"
-          onClick={() => setIsOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      <div className="relative flex flex-1">
-        {/* Выезжающая боковая панель */}
-        <aside
-          className={cn(
-            "fixed bottom-0 left-0 top-14 z-40 flex w-56 flex-col border-r border-border bg-panel transition-transform duration-[250ms] ease-in-out",
-            isOpen ? "translate-x-0" : "-translate-x-full",
-          )}
-        >
-          <nav className="flex flex-1 flex-col overflow-y-auto py-2" aria-label="Разделы">
-            {items.map((item) => {
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={handleNavClick}
-                  className={cn(
-                    "px-4 py-2.5 text-sm",
-                    active
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="border-t border-border px-4 py-4">
-            <p className="text-sm">{me.data.full_name ?? me.data.username}</p>
-            <p className="text-xs text-muted-foreground">
-              {me.data.current_status_display ?? "сотрудник"}
-            </p>
-            <Button
-              variant="secondary"
-              className="mt-3 w-full"
-              onClick={() => {
-                logout(queryClient);
-                router.replace("/login");
-              }}
-            >
-              Выйти
-            </Button>
+      {/* Боковая панель с плавной анимацией выезда */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-border bg-panel shadow-lg md:shadow-none transition-[margin,transform] duration-300 ease-in-out md:static md:translate-x-0",
+          sidebarOpen ? "translate-x-0 md:ml-0" : "-translate-x-full md:-ml-60",
+        )}
+        style={{ backgroundColor: "var(--panel)" }}
+      >
+        <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
+          <div>
+            <p className="font-serif text-lg font-semibold tracking-tight">Family Rehab</p>
+            <p className="text-xs text-muted-foreground">Внутренний журнал</p>
           </div>
-        </aside>
+          {/* Кнопка сворачивания */}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            aria-label="Скрыть меню"
+            title="Скрыть меню"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+            </svg>
+          </button>
+        </div>
 
-        {/* Основное содержимое страницы: при открытой панели добавляем ширину панели (w-56) к стандартному отступу (md:px-8), то есть lg:pl-64 */}
-        <main
-          className={cn(
-            "w-full flex-1 px-4 py-6 transition-[padding] duration-[250ms] ease-in-out md:px-8",
-            isOpen && "lg:pl-64",
-          )}
-        >
+        <nav className="flex flex-1 flex-col py-2" aria-label="Разделы">
+          {items.map((item) => {
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.innerWidth < 768) {
+                    setSidebarOpen(false);
+                  }
+                }}
+                className={cn(
+                  "px-4 py-2.5 text-sm transition-colors",
+                  active
+                    ? "bg-muted font-medium text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-border px-4 py-4">
+          <p className="text-sm font-semibold text-foreground">{me.data.full_name ?? me.data.username}</p>
+          <p className="text-xs text-muted-foreground">
+            {me.data.current_status_display ?? "сотрудник"}
+          </p>
+          <Button
+            variant="secondary"
+            className="mt-3 w-full"
+            onClick={() => {
+              logout(queryClient);
+              router.replace("/login");
+            }}
+          >
+            Выйти
+          </Button>
+        </div>
+      </aside>
+
+      {/* Основной контент */}
+      <div className="flex flex-1 flex-col min-w-0 w-full">
+        {/* Постоянная верхняя панель с кнопкой бургер-меню */}
+        <header className="sticky top-0 z-20 flex w-full items-center justify-between border-b border-border bg-panel px-4 py-2.5 sm:px-8 shadow-xs">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              aria-label="Переключить меню"
+              title={sidebarOpen ? "Скрыть боковое меню" : "Открыть боковое меню"}
+            >
+              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div className="flex items-center gap-2">
+              <span className="font-serif text-base font-semibold text-foreground">Family Rehab</span>
+              <span className="text-xs text-muted-foreground hidden sm:inline">· Внутренний журнал</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-medium text-foreground">{me.data.full_name ?? me.data.username}</span>
+            <span className="text-muted-foreground hidden sm:inline">
+              ({me.data.current_status_display ?? "сотрудник"})
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 py-6 sm:px-8 md:px-12 w-full max-w-7xl mx-auto">
           {children}
         </main>
       </div>
     </div>
   );
 }
-

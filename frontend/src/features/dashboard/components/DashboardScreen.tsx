@@ -307,9 +307,6 @@ export function DashboardScreen() {
   const [residentsView, setResidentsView] = useState<"active" | "archive">("active");
   const [isCreatingResident, setIsCreatingResident] = useState(false);
 
-  // Поисковый запрос по ФИО резидента
-  const [searchQuery, setSearchQuery] = useState("");
-
   // Archive modal state
   const [archiveTarget, setArchiveTarget] = useState<DashboardSummaryItem | null>(null);
   const [archiveLoading, setArchiveLoading] = useState(false);
@@ -329,15 +326,6 @@ export function DashboardScreen() {
     },
     enabled: residentsView === "archive",
   });
-
-  // Фильтрация резидентов по ФИО (без учета регистра)
-  const filteredActiveResidents = (summaryQuery.data ?? []).filter((r) =>
-    r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
-
-  const filteredArchivedResidents = (archivedQuery.data ?? []).filter((r) =>
-    r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
 
   // Tech Notes Query
   const techNotesQuery = useQuery({
@@ -492,13 +480,21 @@ export function DashboardScreen() {
               </div>
 
               {residentsView === "active" && !isCreatingResident ? (
-                <Button
-                  variant="secondary"
-                  className="px-3 py-1.5 text-xs font-medium"
-                  onClick={() => setIsCreatingResident(true)}
-                >
-                  + Добавить резидента
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/functions"
+                    className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  >
+                    ⚙️ Функцийные
+                  </Link>
+                  <Button
+                    variant="secondary"
+                    className="px-3 py-1.5 text-xs font-medium"
+                    onClick={() => setIsCreatingResident(true)}
+                  >
+                    + Добавить резидента
+                  </Button>
+                </div>
               ) : null}
             </div>
           </div>
@@ -515,16 +511,6 @@ export function DashboardScreen() {
               />
             </div>
           ) : null}
-
-          {/* Поиск резидента по ФИО */}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <TextField
-              placeholder="Поиск резидента по ФИО..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="max-w-xs text-xs"
-            />
-          </div>
 
           {/* Active residents table */}
           {residentsView === "active" ? (
@@ -568,12 +554,37 @@ export function DashboardScreen() {
                     {
                       key: "function",
                       header: "Функция",
-                      cell: (row) => row.function ?? "—",
+                      cell: (row) => {
+                        if (!row.function) return <span className="text-muted-foreground">—</span>;
+                        const funcs = row.function.split(", ");
+                        return (
+                          <div className="flex flex-wrap gap-1">
+                            {funcs.map((f, i) => (
+                              <span
+                                key={i}
+                                className="inline-flex items-center rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-foreground border border-border/50"
+                              >
+                                {f}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      },
                     },
                     {
                       key: "function_period",
                       header: "Период функции",
-                      cell: (row) => row.function_period ?? "—",
+                      cell: (row) => {
+                        if (!row.function_period) return <span className="text-muted-foreground">—</span>;
+                        const periods = row.function_period.split("; ");
+                        return (
+                          <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                            {periods.map((p, i) => (
+                              <span key={i} className="whitespace-nowrap">{p}</span>
+                            ))}
+                          </div>
+                        );
+                      },
                     },
                     {
                       key: "notes",
@@ -597,13 +608,9 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={filteredActiveResidents}
+                  rows={summaryQuery.data ?? []}
                   getRowId={(row) => row.id}
-                  empty={
-                    searchQuery.trim()
-                      ? "Ничего не найдено"
-                      : "Резиденты отсутствуют."
-                  }
+                  empty="Резиденты отсутствуют."
                 />
               </FetchState>
             </div>
@@ -655,13 +662,9 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={filteredArchivedResidents}
+                  rows={archivedQuery.data ?? []}
                   getRowId={(row) => row.id}
-                  empty={
-                    searchQuery.trim()
-                      ? "Ничего не найдено"
-                      : "Архив пуст."
-                  }
+                  empty="Архив пуст."
                 />
               </FetchState>
             </div>

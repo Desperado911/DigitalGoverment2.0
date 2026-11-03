@@ -379,6 +379,31 @@ class DashboardSummaryEndpointTests(TestCase):
         self.assertIn('2026-09-01', data[0]['function_period'])
         self.assertIn('н.в.', data[0]['function_period'])
 
+    def test_dashboard_summary_multiple_active_functions(self):
+        """Резидент с несколькими функциями отображает обе."""
+        person = Person.objects.create(full_name='Многофункциональный', birth_date='1990-01-01')
+        resident = Resident.objects.create(person=person, admission_date='2026-01-01')
+        ResidentFunction.objects.create(
+            resident=resident,
+            name='Шеф Кухни',
+            date_received='2026-11-03',
+            date_removed='2026-11-24',
+        )
+        ResidentFunction.objects.create(
+            resident=resident,
+            name='Цветовод',
+            date_received='2026-11-03',
+            date_removed='2026-11-17',
+        )
+
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertIn('Шеф Кухни', data[0]['function'])
+        self.assertIn('Цветовод', data[0]['function'])
+        self.assertIn('2026-11-24', data[0]['function_period'])
+        self.assertIn('2026-11-17', data[0]['function_period'])
+
     def test_dashboard_summary_no_function(self):
         """Резидент без функции возвращает function=null."""
         person = Person.objects.create(full_name='Без Функции', birth_date='1990-01-01')

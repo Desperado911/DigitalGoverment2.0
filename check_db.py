@@ -1,5 +1,5 @@
-﻿import sqlite3
-db = r'C:\desperado\CODE\DigitalGoverment2.0-main\db.sqlite3'
+import sqlite3
+db = 'db.sqlite3'
 conn = sqlite3.connect(db)
 cur = conn.cursor()
 

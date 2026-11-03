@@ -5,8 +5,6 @@ import { use } from "react";
 import { useMe } from "@/features/auth";
 import { ResidentDetailScreen } from "@/features/residents";
 
-import { AppShell } from "../../AppShell";
-
 export default function ResidentDetailPage({
   params,
 }: {
@@ -16,16 +14,14 @@ export default function ResidentDetailPage({
   const residentId = Number(id);
   const me = useMe();
 
+  if (!Number.isFinite(residentId)) {
+    return <p className="text-sm text-risk">Некорректный идентификатор.</p>;
+  }
+
   return (
-    <AppShell>
-      {Number.isFinite(residentId) ? (
-        <ResidentDetailScreen
-          residentId={residentId}
-          canSeeDynamics={Boolean(me.data?.is_consultant_or_above)}
-        />
-      ) : (
-        <p className="text-sm text-risk">Некорректный идентификатор.</p>
-      )}
-    </AppShell>
+    <ResidentDetailScreen
+      residentId={residentId}
+      canSeeDynamics={Boolean(me.data?.is_consultant_or_above)}
+    />
   );
 }

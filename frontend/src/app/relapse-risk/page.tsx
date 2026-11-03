@@ -6,8 +6,6 @@ import { useEffect } from "react";
 import { useMe } from "@/features/auth";
 import { RelapseRiskPlaceholder } from "@/features/relapse-risk";
 
-import { AppShell } from "../AppShell";
-
 export default function RelapseRiskPage() {
   const me = useMe();
   const router = useRouter();
@@ -20,16 +18,8 @@ export default function RelapseRiskPage() {
   }, [allowed, me.isSuccess, router]);
 
   if (!allowed) {
-    return (
-      <AppShell>
-        <p className="text-sm text-muted-foreground">Нет доступа к разделу.</p>
-      </AppShell>
-    );
+    return <p className="text-sm text-muted-foreground">Нет доступа к разделу.</p>;
   }
 
-  return (
-    <AppShell>
-      <RelapseRiskPlaceholder />
-    </AppShell>
-  );
+  return <RelapseRiskPlaceholder />;
 }

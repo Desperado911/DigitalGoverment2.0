@@ -40,7 +40,7 @@ export function AppShell({ children }: AppShellProps) {
   const me = useMe();
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  if (!me.data) {
+  if (!me.data || pathname === "/login") {
     return (
       <div className="min-h-screen w-full px-4 py-6 sm:px-8 md:px-12 max-w-7xl mx-auto">
         {children}

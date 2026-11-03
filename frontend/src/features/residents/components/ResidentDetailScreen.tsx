@@ -196,7 +196,7 @@ export function ResidentDetailScreen({
             onClick={() => setShowArchiveModal(false)}
           >
             <div
-              className="mx-4 w-full max-w-md rounded-xl border border-border bg-panel p-6 shadow-2xl"
+              className="mx-4 w-full max-w-md rounded-xl border border-border bg-panel max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="mb-3 text-base font-semibold text-foreground">Отправить в архив</h3>

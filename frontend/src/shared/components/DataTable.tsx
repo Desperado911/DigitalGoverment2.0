@@ -26,7 +26,7 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   return (
     <div className="overflow-x-auto border border-border">
-      <table className="w-full border-collapse text-left text-sm">
+      <table className="mobile-records w-full border-collapse text-left text-sm">
         <thead className="bg-muted/70">
           <tr>
             {columns.map((column) => (
@@ -65,6 +65,7 @@ export function DataTable<T>({
                 {columns.map((column) => (
                   <td
                     key={column.key}
+                    data-label={column.header}
                     className={cn("px-3 py-2 text-foreground", column.className)}
                   >
                     {column.cell(row)}

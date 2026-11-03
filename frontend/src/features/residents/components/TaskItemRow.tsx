@@ -189,7 +189,7 @@ export function TaskItemRow({ task }: TaskItemRowProps) {
 
       {isConfirmingDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg border border-border bg-panel p-6 shadow-lg">
+          <div className="w-full max-w-md rounded-lg border border-border bg-panel max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-lg">
             <h3 className="text-base font-semibold text-foreground">
               Подтверждение удаления
             </h3>

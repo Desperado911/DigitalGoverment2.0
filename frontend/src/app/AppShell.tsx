@@ -40,6 +40,8 @@ export function AppShell({ children }: AppShellProps) {
   const me = useMe();
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   if (!me.data || pathname === "/login") {
     return (
       <div className="min-h-screen w-full px-4 py-6 sm:px-8 md:px-12 max-w-7xl mx-auto">
@@ -56,16 +58,17 @@ export function AppShell({ children }: AppShellProps) {
       <div
         className={cn(
           "fixed inset-0 z-30 bg-black/50 backdrop-blur-xs transition-opacity duration-300 md:hidden",
-          sidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none",
+          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none",
         )}
-        onClick={() => setSidebarOpen(false)}
+        onClick={() => setMobileOpen(false)}
       />
 
       {/* Боковая панель с плавной анимацией выезда */}
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-border bg-panel shadow-lg md:shadow-none transition-[margin,transform] duration-300 ease-in-out md:static md:translate-x-0",
-          sidebarOpen ? "translate-x-0 md:ml-0" : "-translate-x-full md:-ml-60",
+          mobileOpen ? "translate-x-0" : "invisible -translate-x-full md:visible",
+          sidebarOpen ? "md:ml-0" : "md:invisible md:-ml-60",
         )}
         style={{ backgroundColor: "var(--panel)" }}
       >
@@ -77,7 +80,7 @@ export function AppShell({ children }: AppShellProps) {
           {/* Кнопка сворачивания */}
           <button
             type="button"
-            onClick={() => setSidebarOpen(false)}
+            onClick={() => window.matchMedia("(min-width: 48rem)").matches ? setSidebarOpen(false) : setMobileOpen(false)}
             className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             aria-label="Скрыть меню"
             title="Скрыть меню"
@@ -88,7 +91,7 @@ export function AppShell({ children }: AppShellProps) {
           </button>
         </div>
 
-        <nav className="flex flex-1 flex-col py-2" aria-label="Разделы">
+        <nav className="flex flex-1 flex-col overflow-y-auto py-2" aria-label="Разделы">
           {items.map((item) => {
             const active =
               item.href === "/"
@@ -99,11 +102,7 @@ export function AppShell({ children }: AppShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => {
-                  if (typeof window !== "undefined" && window.innerWidth < 768) {
-                    setSidebarOpen(false);
-                  }
-                }}
+                onClick={() => setMobileOpen(false)}
                 className={cn(
                   "px-4 py-2.5 text-sm transition-colors",
                   active
@@ -142,7 +141,7 @@ export function AppShell({ children }: AppShellProps) {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setSidebarOpen((prev) => !prev)}
+              onClick={() => window.matchMedia("(min-width: 48rem)").matches ? setSidebarOpen(!sidebarOpen) : setMobileOpen(!mobileOpen)}
               className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               aria-label="Переключить меню"
               title={sidebarOpen ? "Скрыть боковое меню" : "Открыть боковое меню"}
@@ -165,7 +164,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-8 md:px-12 w-full max-w-7xl mx-auto">
+        <main className="flex-1 px-3 py-3 sm:py-6 sm:px-8 md:px-12 w-full max-w-7xl mx-auto">
           {children}
         </main>
       </div>

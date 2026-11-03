@@ -277,7 +277,7 @@ export function FunctionsScreen() {
         {/* Таблица функций */}
         <div className="mt-4 overflow-x-auto">
           <FetchState isPending={isPending} error={error}>
-            <table className="w-full text-left text-sm">
+            <table className="mobile-records w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Функция</th>
@@ -309,7 +309,7 @@ export function FunctionsScreen() {
                         }`}
                       >
                         {/* Функция */}
-                        <td className="py-3.5 px-4">
+                        <td data-label="Функция" className="py-3.5 px-4">
                           <div className="font-semibold text-foreground">
                             {item.config.name}
                           </div>
@@ -321,7 +321,7 @@ export function FunctionsScreen() {
                         </td>
 
                         {/* Тип / Срок */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td data-label="Тип / срок" className="py-3.5 px-4 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                               item.config.isSenior
@@ -334,7 +334,7 @@ export function FunctionsScreen() {
                         </td>
 
                         {/* Резидент */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td data-label="Ответственный" className="py-3.5 px-4 whitespace-nowrap">
                           {isAssigned ? (
                             <span className="font-medium text-foreground">
                               {item.assignment?.resident_name}
@@ -347,12 +347,12 @@ export function FunctionsScreen() {
                         </td>
 
                         {/* Период */}
-                        <td className="py-3.5 px-4 whitespace-nowrap text-xs text-muted-foreground">
+                        <td data-label="Период" className="py-3.5 px-4 whitespace-nowrap text-xs text-muted-foreground">
                           {isAssigned ? item.formattedPeriod : "—"}
                         </td>
 
                         {/* Статус срока */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td data-label="Статус" className="py-3.5 px-4 whitespace-nowrap">
                           {isAssigned ? (
                             <div>
                               {item.status === "due_today" ? (
@@ -379,8 +379,8 @@ export function FunctionsScreen() {
                         </td>
 
                         {/* Действия */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td data-label="Действия" className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
                             {isAssigned ? (
                               <>
                                 <button

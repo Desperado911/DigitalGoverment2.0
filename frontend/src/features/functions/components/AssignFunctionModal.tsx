@@ -172,7 +172,7 @@ export function AssignFunctionModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-border bg-panel p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-lg rounded-xl border border-border bg-panel max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150"
         style={{ backgroundColor: "var(--panel)" }}
         onClick={(e) => e.stopPropagation()}
       >

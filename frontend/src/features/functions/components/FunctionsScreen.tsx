@@ -445,6 +445,7 @@ export function FunctionsScreen() {
         currentDateRemoved={editingItem?.assignment?.date_removed}
         currentComment={editingItem?.assignment?.comment}
         activeResidents={activeResidents}
+        allDutyItems={items}
         onSave={handleSaveAssignment}
         isSaving={assign.isPending}
       />

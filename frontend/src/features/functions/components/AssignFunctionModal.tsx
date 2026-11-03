@@ -5,7 +5,7 @@ import type { Resident } from "@/features/residents/schemas";
 import { Button } from "@/shared/components/Button";
 import { TextField } from "@/shared/components/TextField";
 import type { DutyRoleConfig } from "../constants";
-import type { AssignRolePayload } from "../schemas";
+import type { AssignRolePayload, DutyRoleViewItem } from "../schemas";
 import {
   addDaysToDate,
   addWeeksToDate,
@@ -23,6 +23,7 @@ interface AssignFunctionModalProps {
   currentDateRemoved?: string | null;
   currentComment?: string;
   activeResidents: Resident[];
+  allDutyItems?: DutyRoleViewItem[];
   onSave: (payload: AssignRolePayload) => Promise<void>;
   isSaving: boolean;
 }
@@ -37,6 +38,7 @@ export function AssignFunctionModal({
   currentDateRemoved,
   currentComment,
   activeResidents,
+  allDutyItems,
   onSave,
   isSaving,
 }: AssignFunctionModalProps) {
@@ -45,6 +47,16 @@ export function AssignFunctionModal({
   const [dateRemoved, setDateRemoved] = useState<string>("");
   const [comment, setComment] = useState<string>("");
   const [error, setError] = useState<string>("");
+  const [assignmentMode, setAssignmentMode] = useState<"second" | "replace">("second");
+
+  const otherActiveRoles = (allDutyItems ?? []).filter(
+    (item) =>
+      item.assignment &&
+      item.assignment.resident === Number(residentId) &&
+      item.config.name !== config?.name,
+  );
+
+  const selectedResident = activeResidents.find((r) => r.id === Number(residentId));
 
   useEffect(() => {
     if (isOpen && config) {
@@ -106,6 +118,18 @@ export function AssignFunctionModal({
       return;
     }
 
+    if (otherActiveRoles.length >= 2) {
+      setError("У этого резидента уже 2 активные функции (максимально разрешено). Сначала освободите одну из них.");
+      return;
+    }
+
+    if (otherActiveRoles.length === 1 && assignmentMode === "second") {
+      const confirmed = window.confirm(
+        `Подтвердите назначение: выдать резиденту ${selectedResident?.full_name ?? ""} ВТОРУЮ функцию «${config.name}»?\nОн будет нести параллельно две функции: «${otherActiveRoles[0].config.name}» и «${config.name}».`
+      );
+      if (!confirmed) return;
+    }
+
     try {
       await onSave({
         residentId: Number(residentId),
@@ -114,6 +138,10 @@ export function AssignFunctionModal({
         dateRemoved,
         comment,
         currentAssignmentId,
+        closeResidentPreviousFunctionId:
+          otherActiveRoles.length === 1 && assignmentMode === "replace"
+            ? otherActiveRoles[0].assignment?.id
+            : undefined,
       });
       onClose();
     } catch (err: unknown) {
@@ -194,6 +222,51 @@ export function AssignFunctionModal({
             <p className="mt-1.5 text-xs font-medium text-muted-foreground">
               Показываются только активные резиденты (не в архиве). Резидент может нести несколько функций.
             </p>
+
+            {/* Предупреждение о 2-й функции */}
+            {otherActiveRoles.length === 1 ? (
+              <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-100">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <span>⚠️</span>
+                  <span>У резидента уже активна функция: «{otherActiveRoles[0].config.name}»</span>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Резидент может нести максимум 2 функции. Выберите действие:
+                </p>
+                <div className="mt-2.5 flex flex-col gap-1.5 pl-1">
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-foreground">
+                    <input
+                      type="radio"
+                      name="assignmentMode"
+                      checked={assignmentMode === "second"}
+                      onChange={() => setAssignmentMode("second")}
+                      className="text-primary focus:ring-ring"
+                    />
+                    <span>Назначить как 2-ю функцию (будет нести обе параллельно)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-foreground">
+                    <input
+                      type="radio"
+                      name="assignmentMode"
+                      checked={assignmentMode === "replace"}
+                      onChange={() => setAssignmentMode("replace")}
+                      className="text-primary focus:ring-ring"
+                    />
+                    <span>Сменить (завершить «{otherActiveRoles[0].config.name}» и перевести на «{config.name}»)</span>
+                  </label>
+                </div>
+              </div>
+            ) : otherActiveRoles.length >= 2 ? (
+              <div className="mt-3 rounded-lg border border-risk/40 bg-risk/10 p-3 text-xs text-risk">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <span>⛔</span>
+                  <span>У резидента уже 2 активные функции (максимум)</span>
+                </div>
+                <p className="mt-1 text-[11px]">
+                  Активны: {otherActiveRoles.map((r) => `«${r.config.name}»`).join(", ")}. Резидент не может нести 3 функции одновременно.
+                </p>
+              </div>
+            ) : null}
           </div>
 
           {/* Быстрые пресеты */}

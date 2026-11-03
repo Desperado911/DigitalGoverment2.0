@@ -555,18 +555,37 @@ export function DashboardScreen() {
                       key: "function",
                       header: "Функция",
                       cell: (row) => {
-                        if (!row.function) return <span className="text-muted-foreground">—</span>;
+                        if (!row.function) {
+                          return (
+                            <Link
+                              href="/functions"
+                              className="text-xs text-muted-foreground hover:text-primary transition-colors underline-offset-2 hover:underline"
+                              title="Назначить функцию"
+                            >
+                              — <span className="text-[11px] text-primary/80 ml-0.5">(+ назначить)</span>
+                            </Link>
+                          );
+                        }
                         const funcs = row.function.split(", ");
                         return (
-                          <div className="flex flex-wrap gap-1">
-                            {funcs.map((f, i) => (
-                              <span
-                                key={i}
-                                className="inline-flex items-center rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-foreground border border-border/50"
-                              >
-                                {f}
-                              </span>
-                            ))}
+                          <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap gap-1">
+                              {funcs.map((f, i) => (
+                                <span
+                                  key={i}
+                                  className="inline-flex items-center rounded-sm bg-muted px-2 py-0.5 text-xs font-semibold text-foreground border border-border/50"
+                                >
+                                  {f}
+                                </span>
+                              ))}
+                            </div>
+                            <Link
+                              href="/functions"
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 transition-colors"
+                              title="Сменить функцию в разделе Функцийные"
+                            >
+                              Сменить
+                            </Link>
                           </div>
                         );
                       },

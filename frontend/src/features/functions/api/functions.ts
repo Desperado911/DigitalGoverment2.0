@@ -18,16 +18,29 @@ export async function fetchAllDutyAssignments(): Promise<ResidentFunctionRecord[
 export async function assignDutyRole(
   payload: AssignRolePayload,
 ): Promise<ResidentFunctionRecord> {
+  // 1. Если был предыдущий держатель этой должности — завершаем его полномочия
   if (payload.currentAssignmentId) {
-    return updateResidentFunction(payload.currentAssignmentId, {
-      resident: payload.residentId,
-      name: payload.roleName,
-      date_received: payload.dateReceived,
-      date_removed: payload.dateRemoved,
-      comment: payload.comment ?? "",
-    });
+    try {
+      await updateResidentFunction(payload.currentAssignmentId, {
+        date_removed: payload.dateReceived,
+      });
+    } catch (e) {
+      console.warn("Could not close previous duty assignment:", e);
+    }
   }
 
+  // 2. Если у выбранного резидента закрывается его предыдущая функция
+  if (payload.closeResidentPreviousFunctionId) {
+    try {
+      await updateResidentFunction(payload.closeResidentPreviousFunctionId, {
+        date_removed: payload.dateReceived,
+      });
+    } catch (e) {
+      console.warn("Could not close resident's previous function:", e);
+    }
+  }
+
+  // 3. Создаём новую запись назначения для выбранного резидента
   return createResidentFunction({
     resident: payload.residentId,
     name: payload.roleName,

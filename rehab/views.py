@@ -171,15 +171,29 @@ class DashboardSummaryView(APIView):
             tasks_list.sort(key=lambda t: (t.issue_date, t.id), reverse=True)
             latest_task = tasks_list[0] if tasks_list else None
 
-            funcs_list = list(res.functions.all())
+            # Исключаем недействительные имена ('нет', '-', '—' и т.д.)
+            funcs_list = [
+                f for f in res.functions.all()
+                if f.name and f.name.strip().lower() not in ('нет', '-', '—', 'none', '')
+            ]
             funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
 
-            active_funcs = [
-                f for f in funcs_list
-                if f.date_removed is None or f.date_removed >= today
-            ]
-            if not active_funcs and funcs_list:
-                active_funcs = [funcs_list[0]]
+            # Проверяем, есть ли функция, назначенная сегодня или позднее
+            has_newer = any(f.date_received >= today for f in funcs_list)
+
+            # Актуальными считаются только те функции, срок которых ещё не истёк
+            active_funcs = []
+            for f in funcs_list:
+                if f.date_removed is None:
+                    active_funcs.append(f)
+                elif f.date_removed > today:
+                    active_funcs.append(f)
+                elif f.date_removed == today and not has_newer:
+                    # Если срок оканчивается сегодня, но новая функция ещё не назначена
+                    active_funcs.append(f)
+
+            # Резидент может нести максимум 2 активные функции (самые свежие)
+            active_funcs = active_funcs[:2]
 
             func_name = None
             func_period = None

@@ -43,6 +43,8 @@ export function AssignFunctionModal({
   isSaving,
 }: AssignFunctionModalProps) {
   const [residentId, setResidentId] = useState<number | "">("");
+  const [residentSearch, setResidentSearch] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [dateReceived, setDateReceived] = useState<string>("");
   const [dateRemoved, setDateRemoved] = useState<string>("");
   const [comment, setComment] = useState<string>("");
@@ -56,11 +58,16 @@ export function AssignFunctionModal({
       item.config.name !== config?.name,
   );
 
+  const matchingResidents = activeResidents.filter((res) =>
+    res.full_name.toLowerCase().includes(residentSearch.trim().toLowerCase()),
+  );
   const selectedResident = activeResidents.find((r) => r.id === Number(residentId));
 
   useEffect(() => {
     if (isOpen && config) {
       setError("");
+      setPickerOpen(false);
+      setResidentSearch("");
       setResidentId(currentResidentId ?? (activeResidents[0]?.id || ""));
       setComment(currentComment ?? "");
 
@@ -198,27 +205,46 @@ export function AssignFunctionModal({
 
           {/* Выбор резидента */}
           <div>
-            <label className="block text-xs font-semibold text-foreground mb-1.5">
+            <label htmlFor="active-resident-picker" className="block text-xs font-semibold text-foreground mb-1.5">
               Активный резидент <span className="text-risk">*</span>
             </label>
-            <select
-              value={residentId}
-              onChange={(e) => {
-                setResidentId(Number(e.target.value));
-                setError("");
-              }}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring"
-              required
-            >
-              <option value="" disabled>
-                -- Выберите резидента --
-              </option>
-              {activeResidents.map((res) => (
-                <option key={res.id} value={res.id}>
-                  {res.full_name}
-                </option>
-              ))}
-            </select>
+            <div onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setPickerOpen(false);
+            }}>
+              <button id="active-resident-picker" type="button" aria-expanded={pickerOpen}
+                onClick={() => { setResidentSearch(""); setPickerOpen(!pickerOpen); }}
+                className="flex w-full justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm">
+                {selectedResident?.full_name ?? "Выберите резидента"} <span aria-hidden="true">▾</span>
+              </button>
+              {pickerOpen && (
+                <div className="rounded-md border border-border p-2" onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setPickerOpen(false);
+                    document.getElementById("active-resident-picker")?.focus();
+                  }
+                }}>
+                  <input autoFocus type="search" value={residentSearch}
+                    aria-label="Поиск по имени резидента" placeholder="Поиск по имени резидента"
+                    onChange={(e) => setResidentSearch(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
+                  <div className="max-h-40 overflow-y-auto">
+                    {matchingResidents.map((res) => (
+                      <button key={res.id} type="button" onClick={() => {
+                        setResidentId(res.id);
+                        setError("");
+                        setPickerOpen(false);
+                        document.getElementById("active-resident-picker")?.focus();
+                      }} className="block w-full px-3 py-2 text-left text-sm hover:bg-muted focus:bg-muted">
+                        {res.full_name}
+                      </button>
+                    ))}
+                    {!matchingResidents.length && <p className="p-2 text-sm">Резиденты не найдены.</p>}
+                  </div>
+                </div>
+              )}
+            </div>
             <p className="mt-1.5 text-xs font-medium text-muted-foreground">
               Показываются только активные резиденты (не в архиве). Резидент может нести несколько функций.
             </p>

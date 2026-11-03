@@ -86,14 +86,14 @@ function NotesCell({
   return (
     <button
       type="button"
-      title="Нажмите чтобы редактировать"
+      title={row.notes || "Нажмите для редактирования"}
       onClick={() => {
         setDraft(row.notes);
         setEditing(true);
       }}
       className="group flex items-start gap-1 text-left text-sm hover:text-primary"
     >
-      <span className="max-w-[180px] whitespace-pre-wrap break-words">
+      <span className="line-clamp-2 max-w-[180px] whitespace-pre-wrap break-words">
         {row.notes || <span className="text-muted-foreground">—</span>}
       </span>
       <span className="mt-0.5 shrink-0 text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
@@ -457,7 +457,17 @@ export function DashboardScreen() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <input
+            type="search"
+            aria-label="Поиск по имени резидента"
+            placeholder="Поиск по имени резидента"
+            value={residentSearch}
+            onChange={(event) => setResidentSearch(event.target.value)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:max-w-sm"
+          />
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {/* Active/Archive toggle */}
               <div className="flex rounded-lg border border-border text-xs font-medium overflow-hidden">
                 <button
@@ -515,18 +525,11 @@ export function DashboardScreen() {
             </div>
           ) : null}
 
-          <input
-            type="search"
-            aria-label="Поиск по имени резидента"
-            placeholder="Поиск по имени резидента"
-            value={residentSearch}
-            onChange={(event) => setResidentSearch(event.target.value)}
-            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:max-w-sm"
-          />
+
 
           {/* Active residents table */}
           {residentsView === "active" ? (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto [&_tbody_tr]:h-16 [&_td]:align-middle">
               <FetchState
                 isPending={summaryQuery.isPending}
                 error={summaryQuery.error}
@@ -539,7 +542,8 @@ export function DashboardScreen() {
                       cell: (row) => (
                         <Link
                           href={`/residents/${row.id}`}
-                          className="font-medium text-primary underline-offset-2 hover:underline"
+                          title={row.full_name}
+                          className="line-clamp-2 font-medium text-primary underline-offset-2 hover:underline"
                         >
                           {row.full_name}
                         </Link>
@@ -547,16 +551,18 @@ export function DashboardScreen() {
                     },
                     {
                       key: "admission_date",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата поступления",
                       cell: (row) => formatDate(row.admission_date),
                     },
                     {
                       key: "latest_task_title",
                       header: "Задание",
-                      cell: (row) => row.latest_task_title ?? "—",
+                      cell: (row) => <span className="line-clamp-2" title={row.latest_task_title ?? undefined}>{row.latest_task_title ?? "—"}</span>,
                     },
                     {
                       key: "latest_task_date",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата выдачи",
                       cell: (row) =>
                         row.latest_task_date
@@ -581,7 +587,7 @@ export function DashboardScreen() {
                         const funcs = row.function.split(", ");
                         return (
                           <div className="flex items-center gap-1.5">
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-col items-start gap-1 whitespace-nowrap">
                               {funcs.map((f, i) => (
                                 <span
                                   key={i}
@@ -647,7 +653,7 @@ export function DashboardScreen() {
             </div>
           ) : (
             /* Archived residents table */
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto [&_tbody_tr]:h-16 [&_td]:align-middle">
               <FetchState
                 isPending={archivedQuery.isPending}
                 error={archivedQuery.error}
@@ -660,7 +666,8 @@ export function DashboardScreen() {
                       cell: (row) => (
                         <Link
                           href={`/residents/${row.id}`}
-                          className="font-medium text-primary underline-offset-2 hover:underline"
+                          title={row.full_name}
+                          className="line-clamp-2 font-medium text-primary underline-offset-2 hover:underline"
                         >
                           {row.full_name}
                         </Link>
@@ -668,11 +675,13 @@ export function DashboardScreen() {
                     },
                     {
                       key: "admission_date",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата поступления",
                       cell: (row) => formatDate(row.admission_date),
                     },
                     {
                       key: "archived_at",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата архивирования",
                       cell: (row) =>
                         row.archived_at

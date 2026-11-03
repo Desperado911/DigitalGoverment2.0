@@ -81,3 +81,25 @@ body {
   input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 1rem; max-width: 100%; }
   button, nav a, .mobile-records td a { min-height: 2.75rem; }
 }
+
+@media (width < 48rem) {
+  .dashboard-tabs { gap: 2px; background: var(--muted); padding: 3px; border-radius: 12px; }
+  .dashboard-tabs > button {
+    padding: 0 8px; border: 0; border-radius: 9px; justify-content: center;
+    background: transparent; min-width: 0;
+  }
+  .dashboard-tabs > button[aria-pressed=true] { background: var(--panel); box-shadow: 0 1px 3px #152c201a; }
+  .dashboard-tabs button > div { justify-content: center; gap: 5px; }
+  .dashboard-tabs button > div > span:first-child { font-size: .875rem; }
+  .dashboard-tabs button > div > span:last-child { padding: 0; color: var(--muted-foreground); }
+  .dashboard-tabs p { display: none; }
+  .resident-panel { border: 0; background: transparent; padding: 0 2px; }
+  .resident-panel input[type=search] { max-width: none; border-radius: 9px; background: var(--panel); }
+  .resident-summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: .9375rem; }
+  .resident-summary::-webkit-details-marker { display: none; }
+  .resident-detail { padding: 4px 12px 12px; margin-bottom: 8px; background: var(--panel); border-radius: 10px; }
+  .resident-detail > div { display: grid; grid-template-columns: minmax(5em, 36%) minmax(0, 1fr); align-items: baseline; gap: 8px; padding-top: 8px; font-size: .875rem; }
+  .resident-detail dt { color: var(--muted-foreground); font-size: .75rem; }
+  .resident-detail dd { min-width: 0; overflow-wrap: anywhere; }
+  .resident-detail .whitespace-nowrap { white-space: normal; }
+}

@@ -387,7 +387,7 @@ export function DashboardScreen() {
   const techNotesCount = techNotesQuery.data?.length ?? 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="dashboard-screen flex flex-col gap-3 md:gap-6">
       {/* Archive Confirmation Modal */}
       {archiveTarget ? (
         <ArchiveModal
@@ -399,9 +399,10 @@ export function DashboardScreen() {
       ) : null}
 
       {/* Top Tile Buttons */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="dashboard-tabs grid grid-cols-2 gap-4">
         <button
           type="button"
+          aria-pressed={activeTab === "residents"}
           onClick={() => setActiveTab("residents")}
           className={`flex flex-col gap-1.5 rounded-lg border p-5 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === "residents"
               ? "border-primary bg-primary/5 shadow-sm"
@@ -423,6 +424,7 @@ export function DashboardScreen() {
 
         <button
           type="button"
+          aria-pressed={activeTab === "tech"}
           onClick={() => setActiveTab("tech")}
           className={`flex flex-col gap-1.5 rounded-lg border p-5 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === "tech"
               ? "border-primary bg-primary/5 shadow-sm"
@@ -431,7 +433,7 @@ export function DashboardScreen() {
         >
           <div className="flex items-center justify-between">
             <span className="text-lg font-semibold text-foreground">
-              Тех. информация
+              <span className="md:hidden">Журнал смены</span><span className="hidden md:inline">Тех. информация</span>
             </span>
             <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
               {techNotesQuery.isPending ? "..." : techNotesCount}
@@ -445,12 +447,12 @@ export function DashboardScreen() {
 
       {/* Active Tab Content */}
       {activeTab === "residents" ? (
-        <Panel>
+        <Panel className="resident-panel">
           {/* Panel header with active/archive toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <PanelTitle>Резиденты</PanelTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 hidden text-xs text-muted-foreground md:block">
                 {residentsView === "active"
                   ? "Сводка по последним заданиям, функциям и заметкам каждого резидента. Нажмите на ячейку «Примечание» для редактирования."
                   : "Архивные резиденты. Данные сохранены, резидента можно вернуть в активный список."}
@@ -467,7 +469,7 @@ export function DashboardScreen() {
             onChange={(event) => setResidentSearch(event.target.value)}
             className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:max-w-sm"
           />
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="flex w-full items-center justify-between gap-1 md:ml-auto md:w-auto md:justify-end md:gap-2">
               {/* Active/Archive toggle */}
               <div className="flex rounded-lg border border-border text-xs font-medium overflow-hidden">
                 <button
@@ -496,7 +498,7 @@ export function DashboardScreen() {
                 <div className="flex items-center gap-2">
                   <Link
                     href="/functions"
-                    className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                    className="hidden items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors md:inline-flex"
                   >
                     ⚙️ Функцийные
                   </Link>
@@ -505,7 +507,7 @@ export function DashboardScreen() {
                     className="px-3 py-1.5 text-xs font-medium"
                     onClick={() => setIsCreatingResident(true)}
                   >
-                    + Добавить резидента
+                    + Добавить<span className="hidden md:inline"> резидента</span>
                   </Button>
                 </div>
               ) : null}
@@ -645,6 +647,12 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
+                  mobileSummary={(row) => (
+                    <>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{row.full_name}</span>
+                      <span className="max-w-[44%] truncate text-xs text-muted-foreground">{row.function ?? row.latest_task_title}</span>
+                    </>
+                  )}
                   rows={(summaryQuery.data ?? []).filter(matchesResident)}
                   getRowId={(row) => row.id}
                   empty={searchTerm ? "Резиденты не найдены." : "Резиденты отсутствуют."}
@@ -702,6 +710,7 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
+                  mobileSummary={(row) => <span className="min-w-0 flex-1 truncate font-semibold">{row.full_name}</span>}
                   rows={(archivedQuery.data ?? []).filter(matchesResident)}
                   getRowId={(row) => row.id}
                   empty={searchTerm ? "Резиденты не найдены." : "Архив пуст."}

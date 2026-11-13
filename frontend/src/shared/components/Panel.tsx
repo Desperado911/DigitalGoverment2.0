@@ -13,7 +13,7 @@ export function Panel({
 }: PanelProps) {
   return (
     <Component
-      className={cn("border border-border bg-panel p-5", className)}
+      className={cn("border border-border bg-panel p-3 sm:p-5", className)}
       {...props}
     />
   );

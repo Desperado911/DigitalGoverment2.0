@@ -86,14 +86,14 @@ function NotesCell({
   return (
     <button
       type="button"
-      title="Нажмите чтобы редактировать"
+      title={row.notes || "Нажмите для редактирования"}
       onClick={() => {
         setDraft(row.notes);
         setEditing(true);
       }}
       className="group flex items-start gap-1 text-left text-sm hover:text-primary"
     >
-      <span className="max-w-[180px] whitespace-pre-wrap break-words">
+      <span className="line-clamp-2 max-w-[180px] whitespace-pre-wrap break-words">
         {row.notes || <span className="text-muted-foreground">—</span>}
       </span>
       <span className="mt-0.5 shrink-0 text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
@@ -272,7 +272,7 @@ function ArchiveModal({
       onClick={onCancel}
     >
       <div
-        className="mx-4 w-full max-w-md rounded-xl border border-border bg-panel p-6 shadow-2xl"
+        className="mx-4 w-full max-w-md rounded-xl border border-border bg-panel max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="mb-3 text-base font-semibold text-foreground">Отправить в архив</h3>
@@ -305,10 +305,8 @@ export function DashboardScreen() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"residents" | "tech">("residents");
   const [residentsView, setResidentsView] = useState<"active" | "archive">("active");
+  const [residentSearch, setResidentSearch] = useState("");
   const [isCreatingResident, setIsCreatingResident] = useState(false);
-
-  // Поисковый запрос по ФИО резидента
-  const [searchQuery, setSearchQuery] = useState("");
 
   // Archive modal state
   const [archiveTarget, setArchiveTarget] = useState<DashboardSummaryItem | null>(null);
@@ -329,15 +327,6 @@ export function DashboardScreen() {
     },
     enabled: residentsView === "archive",
   });
-
-  // Фильтрация резидентов по ФИО (без учета регистра)
-  const filteredActiveResidents = (summaryQuery.data ?? []).filter((r) =>
-    r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
-
-  const filteredArchivedResidents = (archivedQuery.data ?? []).filter((r) =>
-    r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
 
   // Tech Notes Query
   const techNotesQuery = useQuery({
@@ -392,11 +381,13 @@ export function DashboardScreen() {
     }
   };
 
+  const searchTerm = residentSearch.trim().toLowerCase();
+  const matchesResident = (row: { full_name: string }) => row.full_name.toLowerCase().includes(searchTerm);
   const residentCount = summaryQuery.data?.length ?? 0;
   const techNotesCount = techNotesQuery.data?.length ?? 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="dashboard-screen flex flex-col gap-3 md:gap-6">
       {/* Archive Confirmation Modal */}
       {archiveTarget ? (
         <ArchiveModal
@@ -408,9 +399,10 @@ export function DashboardScreen() {
       ) : null}
 
       {/* Top Tile Buttons */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="dashboard-tabs grid grid-cols-2 gap-4">
         <button
           type="button"
+          aria-pressed={activeTab === "residents"}
           onClick={() => setActiveTab("residents")}
           className={`flex flex-col gap-1.5 rounded-lg border p-5 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === "residents"
               ? "border-primary bg-primary/5 shadow-sm"
@@ -432,6 +424,7 @@ export function DashboardScreen() {
 
         <button
           type="button"
+          aria-pressed={activeTab === "tech"}
           onClick={() => setActiveTab("tech")}
           className={`flex flex-col gap-1.5 rounded-lg border p-5 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === "tech"
               ? "border-primary bg-primary/5 shadow-sm"
@@ -440,7 +433,7 @@ export function DashboardScreen() {
         >
           <div className="flex items-center justify-between">
             <span className="text-lg font-semibold text-foreground">
-              Тех. информация
+              <span className="md:hidden">Журнал смены</span><span className="hidden md:inline">Тех. информация</span>
             </span>
             <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
               {techNotesQuery.isPending ? "..." : techNotesCount}
@@ -454,19 +447,29 @@ export function DashboardScreen() {
 
       {/* Active Tab Content */}
       {activeTab === "residents" ? (
-        <Panel>
+        <Panel className="resident-panel">
           {/* Panel header with active/archive toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <PanelTitle>Резиденты</PanelTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 hidden text-xs text-muted-foreground md:block">
                 {residentsView === "active"
                   ? "Сводка по последним заданиям, функциям и заметкам каждого резидента. Нажмите на ячейку «Примечание» для редактирования."
                   : "Архивные резиденты. Данные сохранены, резидента можно вернуть в активный список."}
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <input
+            type="search"
+            aria-label="Поиск по имени резидента"
+            placeholder="Поиск по имени резидента"
+            value={residentSearch}
+            onChange={(event) => setResidentSearch(event.target.value)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:max-w-sm"
+          />
+            <div className="flex w-full items-center justify-between gap-1 md:ml-auto md:w-auto md:justify-end md:gap-2">
               {/* Active/Archive toggle */}
               <div className="flex rounded-lg border border-border text-xs font-medium overflow-hidden">
                 <button
@@ -492,13 +495,21 @@ export function DashboardScreen() {
               </div>
 
               {residentsView === "active" && !isCreatingResident ? (
-                <Button
-                  variant="secondary"
-                  className="px-3 py-1.5 text-xs font-medium"
-                  onClick={() => setIsCreatingResident(true)}
-                >
-                  + Добавить резидента
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/functions"
+                    className="hidden items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors md:inline-flex"
+                  >
+                    ⚙️ Функцийные
+                  </Link>
+                  <Button
+                    variant="secondary"
+                    className="px-3 py-1.5 text-xs font-medium"
+                    onClick={() => setIsCreatingResident(true)}
+                  >
+                    + Добавить<span className="hidden md:inline"> резидента</span>
+                  </Button>
+                </div>
               ) : null}
             </div>
           </div>
@@ -516,19 +527,11 @@ export function DashboardScreen() {
             </div>
           ) : null}
 
-          {/* Поиск резидента по ФИО */}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <TextField
-              placeholder="Поиск резидента по ФИО..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="max-w-xs text-xs"
-            />
-          </div>
+
 
           {/* Active residents table */}
           {residentsView === "active" ? (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto [&_tbody_tr]:h-16 [&_td]:align-middle">
               <FetchState
                 isPending={summaryQuery.isPending}
                 error={summaryQuery.error}
@@ -541,7 +544,8 @@ export function DashboardScreen() {
                       cell: (row) => (
                         <Link
                           href={`/residents/${row.id}`}
-                          className="font-medium text-primary underline-offset-2 hover:underline"
+                          title={row.full_name}
+                          className="line-clamp-2 font-medium text-primary underline-offset-2 hover:underline"
                         >
                           {row.full_name}
                         </Link>
@@ -549,16 +553,18 @@ export function DashboardScreen() {
                     },
                     {
                       key: "admission_date",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата поступления",
                       cell: (row) => formatDate(row.admission_date),
                     },
                     {
                       key: "latest_task_title",
                       header: "Задание",
-                      cell: (row) => row.latest_task_title ?? "—",
+                      cell: (row) => <span className="line-clamp-2" title={row.latest_task_title ?? undefined}>{row.latest_task_title ?? "—"}</span>,
                     },
                     {
                       key: "latest_task_date",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата выдачи",
                       cell: (row) =>
                         row.latest_task_date
@@ -568,12 +574,56 @@ export function DashboardScreen() {
                     {
                       key: "function",
                       header: "Функция",
-                      cell: (row) => row.function ?? "—",
+                      cell: (row) => {
+                        if (!row.function) {
+                          return (
+                            <Link
+                              href="/functions"
+                              className="text-xs text-muted-foreground hover:text-primary transition-colors underline-offset-2 hover:underline"
+                              title="Назначить функцию"
+                            >
+                              — <span className="text-[11px] text-primary/80 ml-0.5">(+ назначить)</span>
+                            </Link>
+                          );
+                        }
+                        const funcs = row.function.split(", ");
+                        return (
+                          <div className="flex items-center gap-1.5">
+                            <div className="flex flex-col items-start gap-1 whitespace-nowrap">
+                              {funcs.map((f, i) => (
+                                <span
+                                  key={i}
+                                  className="inline-flex items-center rounded-sm bg-muted px-2 py-0.5 text-xs font-semibold text-foreground border border-border/50"
+                                >
+                                  {f}
+                                </span>
+                              ))}
+                            </div>
+                            <Link
+                              href="/functions"
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 transition-colors"
+                              title="Сменить функцию в разделе Функцийные"
+                            >
+                              Сменить
+                            </Link>
+                          </div>
+                        );
+                      },
                     },
                     {
                       key: "function_period",
                       header: "Период функции",
-                      cell: (row) => row.function_period ?? "—",
+                      cell: (row) => {
+                        if (!row.function_period) return <span className="text-muted-foreground">—</span>;
+                        const periods = row.function_period.split("; ");
+                        return (
+                          <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                            {periods.map((p, i) => (
+                              <span key={i} className="whitespace-nowrap">{p}</span>
+                            ))}
+                          </div>
+                        );
+                      },
                     },
                     {
                       key: "notes",
@@ -597,19 +647,21 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={filteredActiveResidents}
+                  mobileSummary={(row) => (
+                    <>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{row.full_name}</span>
+                      <span className="max-w-[44%] truncate text-xs text-muted-foreground">{row.function ?? row.latest_task_title}</span>
+                    </>
+                  )}
+                  rows={(summaryQuery.data ?? []).filter(matchesResident)}
                   getRowId={(row) => row.id}
-                  empty={
-                    searchQuery.trim()
-                      ? "Ничего не найдено"
-                      : "Резиденты отсутствуют."
-                  }
+                  empty={searchTerm ? "Резиденты не найдены." : "Резиденты отсутствуют."}
                 />
               </FetchState>
             </div>
           ) : (
             /* Archived residents table */
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto [&_tbody_tr]:h-16 [&_td]:align-middle">
               <FetchState
                 isPending={archivedQuery.isPending}
                 error={archivedQuery.error}
@@ -622,7 +674,8 @@ export function DashboardScreen() {
                       cell: (row) => (
                         <Link
                           href={`/residents/${row.id}`}
-                          className="font-medium text-primary underline-offset-2 hover:underline"
+                          title={row.full_name}
+                          className="line-clamp-2 font-medium text-primary underline-offset-2 hover:underline"
                         >
                           {row.full_name}
                         </Link>
@@ -630,11 +683,13 @@ export function DashboardScreen() {
                     },
                     {
                       key: "admission_date",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата поступления",
                       cell: (row) => formatDate(row.admission_date),
                     },
                     {
                       key: "archived_at",
+                      className: "whitespace-nowrap tabular-nums",
                       header: "Дата архивирования",
                       cell: (row) =>
                         row.archived_at
@@ -655,13 +710,10 @@ export function DashboardScreen() {
                       ),
                     },
                   ]}
-                  rows={filteredArchivedResidents}
+                  mobileSummary={(row) => <span className="min-w-0 flex-1 truncate font-semibold">{row.full_name}</span>}
+                  rows={(archivedQuery.data ?? []).filter(matchesResident)}
                   getRowId={(row) => row.id}
-                  empty={
-                    searchQuery.trim()
-                      ? "Ничего не найдено"
-                      : "Архив пуст."
-                  }
+                  empty={searchTerm ? "Резиденты не найдены." : "Архив пуст."}
                 />
               </FetchState>
             </div>

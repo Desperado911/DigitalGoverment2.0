@@ -14,6 +14,7 @@ interface DataTableProps<T> {
   rows: T[];
   getRowId: (row: T) => string | number;
   empty: string;
+  mobileSummary?: (row: T) => ReactNode;
   onRowClick?: (row: T) => void;
 }
 
@@ -22,11 +23,36 @@ export function DataTable<T>({
   rows,
   getRowId,
   empty,
+  mobileSummary,
   onRowClick,
 }: DataTableProps<T>) {
   return (
-    <div className="overflow-x-auto border border-border">
-      <table className="w-full border-collapse text-left text-sm">
+    <>
+      {mobileSummary && (
+        <div className="divide-y divide-border md:hidden">
+          {rows.length === 0 && <p className="py-5 text-sm text-muted-foreground">{empty}</p>}
+          {rows.map((row) => (
+            <details name="dashboard-resident" key={getRowId(row)} className="group">
+              <summary className="resident-summary cursor-pointer list-none focus-visible:outline-primary">
+                {mobileSummary(row)}
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90">
+                  <path d="m8 5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+              </summary>
+              <dl className="resident-detail">
+                {columns.map((column) => (
+                  <div key={column.key}>
+                    <dt>{column.header || "Действия"}</dt>
+                    <dd>{column.cell(row)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          ))}
+        </div>
+      )}
+      <div className={cn("overflow-x-auto border border-border", mobileSummary && "hidden md:block")}>
+      <table className="mobile-records w-full border-collapse text-left text-sm">
         <thead className="bg-muted/70">
           <tr>
             {columns.map((column) => (
@@ -65,6 +91,7 @@ export function DataTable<T>({
                 {columns.map((column) => (
                   <td
                     key={column.key}
+                    data-label={column.header}
                     className={cn("px-3 py-2 text-foreground", column.className)}
                   >
                     {column.cell(row)}
@@ -75,6 +102,7 @@ export function DataTable<T>({
           )}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }

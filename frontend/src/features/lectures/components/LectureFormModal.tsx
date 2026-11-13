@@ -111,7 +111,7 @@ export function LectureFormModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-lg border border-border bg-panel p-6 shadow-xl"
+        className="w-full max-w-md rounded-lg border border-border bg-panel max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-4 border-b border-border">

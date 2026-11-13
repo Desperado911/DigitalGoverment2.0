@@ -21,15 +21,11 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { href: "/", label: "Дашборд", visible: () => true },
-  { href: "/people", label: "Люди", visible: () => true },
+  { href: "/weekly-dynamics", label: "Недельная динамика", visible: () => true },
+  { href: "/functions", label: "Функцийные", visible: () => true },
   { href: "/shifts", label: "Смены", visible: () => true },
   { href: "/lectures", label: "График лекций", visible: () => true },
   { href: "/trips", label: "График выездов", visible: () => true },
-  {
-    href: "/relapse-risk",
-    label: "Риск срыва",
-    visible: (me) => me.is_consultant_or_above,
-  },
 ];
 
 // Ключ для хранения состояния открытости панели в localStorage на ПК
@@ -41,28 +37,15 @@ export function AppShell({ children }: AppShellProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
-  // Состояние открыта/закрыта боковая панель (по умолчанию true для гидратации)
-  const [isOpen, setIsOpen] = useState(true);
+  // Начальное состояние панели из сохранённых настроек.
+  const [isOpen, setIsOpen] = useState(() => {
+    if (typeof window === "undefined") return true;
+    if (window.innerWidth < 1024) return false;
+    try { return localStorage.getItem(STORAGE_KEY) !== "false"; } catch { return true; }
+  });
 
-  // Восстановление состояния из localStorage после монтирования компонента
+  // При смене ширины экрана учитываем сохранённое состояние панели.
   useEffect(() => {
-    try {
-      const isDesktop = window.innerWidth >= 1024;
-      if (isDesktop) {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved !== null) {
-          setIsOpen(saved === "true");
-        } else {
-          setIsOpen(true);
-        }
-      } else {
-        setIsOpen(false);
-      }
-    } catch {
-      // Игнорируем ошибки доступа к localStorage
-    }
-
-    // Отслеживаем изменения размера окна для адаптивного скрытия/открытия панели
     const mediaQuery = window.matchMedia("(min-width: 1024px)");
     const handleMediaChange = (e: MediaQueryListEvent) => {
       if (e.matches) {

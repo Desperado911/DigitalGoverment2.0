@@ -133,6 +133,21 @@ class ResidentFunctionViewSet(viewsets.ModelViewSet):
     serializer_class = ResidentFunctionSerializer
     permission_classes = [IsStaffLevel]
 
+    @action(detail=False, methods=['get'])
+    def duties(self, request):
+        assignments = latest_duty_assignments(timezone.localdate())
+        return Response(self.get_serializer(assignments, many=True).data)
+
+    @action(detail=True, methods=['post'])
+    def vacate(self, request, pk=None):
+        assignment = self.get_object()
+        if not assignment.vacated:
+            today = timezone.localdate()
+            assignment.date_removed = min(assignment.date_removed or today, today)
+            assignment.vacated = True
+            assignment.save(update_fields=['date_removed', 'vacated'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     def get_queryset(self):
         queryset = super().get_queryset()
         resident_id = self.request.query_params.get('resident')
@@ -158,28 +173,97 @@ class TechNoteViewSet(viewsets.ModelViewSet):
         )
 
 
+# Alternative role names used in existing assignments.
+DUTY_ROLE_ALIASES = {
+    'начальникслужбыоздоровления': 'нсо',
+    'кварц': 'кварцовщик',
+    'массзат': 'масзат',
+    'святлечек': 'светлячок',
+    'шк': 'шефкухни',
+    'шефповар': 'шефкухни',
+    'хд': 'хозяиндома',
+    'медик': 'айболит',
+    'выдающийответственный': 'выдответ',
+    'фотокорреспондент': 'фотокор',
+    'человекогня': 'челогня',
+    'мастерзатей': 'масзат',
+    'хранительвремени': 'хрвр',
+}
+
+
+DUTY_ROLE_NAMES = {
+    'президент': 'Президент',
+    'нсо': 'Н.С.О',
+    'шефкухни': 'Шеф Кухни',
+    'хозяиндома': 'Хозяин Дома',
+    'айболит': 'Айболит',
+    'выдответ': 'Выд.Ответ.',
+    'шрр': 'Ш.Р.Р.',
+    'фотокор': 'Фотокор',
+    'огородник': 'Огородник',
+    'бпк': 'Б.П.К.',
+    'челогня': 'Чел.огня',
+    'чайханчик': 'Чайханчик',
+    'дискомен': 'Дискомен',
+    'физорг': 'Физорг',
+    'масзат': 'Мас.зат.',
+    'хрвр': 'Хр.вр.',
+    'цветовод': 'Цветовод',
+    'животновод': 'Животновод',
+    'светлячок': 'Светлячок',
+    'бухгалтер': 'Бухгалтер',
+    'кварцовщик': 'Кварцовщик',
+}
+
+
+def latest_duty_assignments(today):
+    latest_by_role = {}
+    for assignment in ResidentFunction.objects.filter(
+        date_received__lte=today,
+    ).select_related('resident__person').order_by('-date_received', '-id'):
+        if assignment.date_removed and assignment.date_removed < assignment.date_received:
+            continue
+        name = assignment.name.strip().lower()
+        if name in ('', 'нет', '-', '—', 'none'):
+            continue
+        key = ''.join(char for char in name if not char.isspace() and char not in '._-')
+        role = DUTY_ROLE_ALIASES.get(key, key)
+        assignment.name = DUTY_ROLE_NAMES.get(role, assignment.name)
+        latest_by_role.setdefault(role, assignment)
+
+    return [a for a in latest_by_role.values() if not a.vacated and not a.resident.is_archived]
+
+
 class DashboardSummaryView(APIView):
     permission_classes = [IsStaffLevel]
 
     def get(self, request):
         # Только НЕ архивные резиденты попадают в дашборд
-        residents = Resident.objects.select_related('person').prefetch_related('tasks', 'functions').filter(is_archived=False)
+        residents = Resident.objects.select_related('person').prefetch_related('tasks').filter(is_archived=False)
         result = []
+        today = timezone.localdate()
+        by_resident = {}
+        for assignment in latest_duty_assignments(today):
+            if assignment.date_removed is None or assignment.date_removed >= today:
+                by_resident.setdefault(assignment.resident_id, []).append(assignment)
+
         for res in residents:
             tasks_list = list(res.tasks.all())
             tasks_list.sort(key=lambda t: (t.issue_date, t.id), reverse=True)
             latest_task = tasks_list[0] if tasks_list else None
 
-            funcs_list = list(res.functions.all())
-            funcs_list.sort(key=lambda f: (f.date_received, f.id), reverse=True)
-            active_func = next((f for f in funcs_list if f.date_removed is None), None)
-            current_func = active_func or (funcs_list[0] if funcs_list else None)
+            active_funcs = by_resident.get(res.id, [])[:2]
 
+            func_name = None
             func_period = None
-            if current_func:
-                start_str = current_func.date_received.strftime('%Y-%m-%d')
-                end_str = current_func.date_removed.strftime('%Y-%m-%d') if current_func.date_removed else 'н.в.'
-                func_period = f'{start_str} — {end_str}'
+            if active_funcs:
+                func_name = ", ".join(f.name for f in active_funcs)
+                periods = []
+                for f in active_funcs:
+                    start_str = f.date_received.strftime('%Y-%m-%d')
+                    end_str = f.date_removed.strftime('%Y-%m-%d') if f.date_removed else 'н.в.'
+                    periods.append(f"{start_str} — {end_str}")
+                func_period = "; ".join(periods)
 
             result.append({
                 'id': res.id,
@@ -187,7 +271,7 @@ class DashboardSummaryView(APIView):
                 'admission_date': res.admission_date,
                 'latest_task_title': latest_task.title if latest_task else None,
                 'latest_task_date': latest_task.issue_date if latest_task else None,
-                'function': current_func.name if current_func else None,
+                'function': func_name,
                 'function_period': func_period,
                 'notes': res.notes or '',
             })

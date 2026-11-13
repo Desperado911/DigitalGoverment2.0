@@ -12,8 +12,7 @@ import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
 
 import { EditResidentForm } from "./EditResidentForm";
-import { DynamicsChart } from "./DynamicsChart";
-import { DynamicsStatusMark } from "./DynamicsStatusMark";
+import { WeeklyDynamicsPanel } from "./WeeklyDynamicsPanel";
 import { TaskItemRow } from "./TaskItemRow";
 import { createTask } from "../api/create-task";
 import { archiveResident, unarchiveResident } from "../api/archive-resident";
@@ -24,27 +23,23 @@ import {
   updateResidentFunction,
 } from "../api/resident-functions";
 import {
-  useDynamicsList,
   useResident,
   useTaskList,
 } from "../hooks/useResidentQueries";
 import { residentKeys } from "../queries";
-import type { ResidentFunctionRecord, Task } from "../schemas";
+import type { ResidentFunctionRecord } from "../schemas";
 import { personStatusLabel } from "../status-labels";
 
 interface ResidentDetailScreenProps {
   residentId: number;
-  canSeeDynamics: boolean;
 }
 
 export function ResidentDetailScreen({
   residentId,
-  canSeeDynamics,
 }: ResidentDetailScreenProps) {
   const queryClient = useQueryClient();
   const resident = useResident(residentId);
   const tasks = useTaskList();
-  const dynamics = useDynamicsList(canSeeDynamics);
 
   const residentFunctions = useQuery({
     queryKey: ["resident-functions", residentId],
@@ -77,6 +72,7 @@ export function ResidentDetailScreen({
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["resident-functions", residentId] });
+      queryClient.invalidateQueries({ queryKey: ["duty-roles"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
       setIsCreatingFunction(false);
       setNewFuncName("");
@@ -89,6 +85,7 @@ export function ResidentDetailScreen({
       updateResidentFunction(id, { date_removed }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["resident-functions", residentId] });
+      queryClient.invalidateQueries({ queryKey: ["duty-roles"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
     },
   });
@@ -97,6 +94,7 @@ export function ResidentDetailScreen({
     mutationFn: (id: number) => deleteResidentFunction(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["resident-functions", residentId] });
+      queryClient.invalidateQueries({ queryKey: ["duty-roles"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
     },
   });
@@ -119,10 +117,6 @@ export function ResidentDetailScreen({
   const residentTasks = (tasks.data ?? []).filter(
     (task) => task.resident === residentId,
   );
-  const residentDynamics = (dynamics.data ?? [])
-    .filter((record) => record.resident === residentId)
-    .sort((a, b) => a.assessment_date.localeCompare(b.assessment_date));
-  const latest = residentDynamics.at(-1);
 
   const personObj =
     resident.data && typeof resident.data.person === "object" && resident.data.person !== null
@@ -315,30 +309,11 @@ export function ResidentDetailScreen({
           </p>
         </button>
 
-        {canSeeDynamics ? (
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === "dynamics" ? null : "dynamics")}
-            className={`flex flex-col gap-1.5 rounded-lg border p-4 text-left transition-all hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              activeTab === "dynamics"
-                ? "border-primary bg-primary/5 shadow-sm"
-                : "border-border bg-panel hover:bg-muted/50"
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-base font-semibold text-foreground">Динамика</span>
-              {latest ? (
-                <DynamicsStatusMark
-                  status={latest.dynamics_status}
-                  label={latest.dynamics_status_display}
-                />
-              ) : null}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              График динамики развития и рекомендации AI
-            </p>
-          </button>
-        ) : null}
+        <button type="button" onClick={() => setActiveTab(activeTab === "dynamics" ? null : "dynamics")}
+          className={`flex flex-col gap-1.5 rounded-lg border p-4 text-left hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring ${activeTab === "dynamics" ? "border-primary bg-primary/5" : "border-border bg-panel"}`}>
+          <span className="text-base font-semibold">Недельная динамика</span>
+          <span className="text-xs text-muted-foreground">Состояние за неделю, отчёт по звонку и печать</span>
+        </button>
 
         <button
           type="button"
@@ -427,29 +402,8 @@ export function ResidentDetailScreen({
         </Panel>
       ) : null}
 
-      {activeTab === "dynamics" && canSeeDynamics ? (
-        <Panel>
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <PanelTitle>Динамика</PanelTitle>
-            {latest ? (
-              <DynamicsStatusMark
-                status={latest.dynamics_status}
-                label={latest.dynamics_status_display}
-              />
-            ) : null}
-          </div>
-          <FetchState isPending={dynamics.isPending} error={dynamics.error}>
-            <DynamicsChart records={residentDynamics} />
-            {latest?.summary ? (
-              <p className="mt-4 max-w-prose text-sm">{latest.summary}</p>
-            ) : null}
-            {latest?.recommendations ? (
-              <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-                {latest.recommendations}
-              </p>
-            ) : null}
-          </FetchState>
-        </Panel>
+      {activeTab === "dynamics" && resident.data ? (
+        <WeeklyDynamicsPanel residentId={residentId} residentName={resident.data.full_name} />
       ) : null}
 
       {activeTab === "functions" ? (

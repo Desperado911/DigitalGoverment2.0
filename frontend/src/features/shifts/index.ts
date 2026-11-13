@@ -1,1 +1,1 @@
-export { ShiftsPlaceholder } from "./components/ShiftsPlaceholder";
+export { ShiftsScreen } from "./components/ShiftsScreen";

@@ -11,24 +11,14 @@ import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
 
 import { CreateResidentForm } from "./CreateResidentForm";
-import {
-  DynamicsStatusMark,
-  latestDynamicsByResident,
-} from "./DynamicsStatusMark";
-import { useDynamicsList, useResidentList } from "../hooks/useResidentQueries";
+import { useResidentList } from "../hooks/useResidentQueries";
 import type { Resident } from "../schemas";
 import { personStatusLabel } from "../status-labels";
 
-interface ResidentsScreenProps {
-  canSeeDynamics: boolean;
-}
-
-export function ResidentsScreen({ canSeeDynamics }: ResidentsScreenProps) {
+export function ResidentsScreen() {
   const [isCreating, setIsCreating] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const residents = useResidentList();
-  const dynamics = useDynamicsList(canSeeDynamics);
-  const latest = latestDynamicsByResident(dynamics.data ?? []);
 
   const filteredResidents = (residents.data ?? []).filter((r) =>
     r.full_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
@@ -98,26 +88,6 @@ export function ResidentsScreen({ canSeeDynamics }: ResidentsScreenProps) {
                 header: "Статус",
                 cell: (row) => personStatusLabel(row.current_status),
               },
-              ...(canSeeDynamics
-                ? [
-                    {
-                      key: "dynamics",
-                      header: "Динамика",
-                      cell: (row: Resident) => {
-                        const record = latest.get(row.id);
-                        if (!record) {
-                          return "—";
-                        }
-                        return (
-                          <DynamicsStatusMark
-                            status={record.dynamics_status}
-                            label={record.dynamics_status_display}
-                          />
-                        );
-                      },
-                    },
-                  ]
-                : []),
             ]}
             rows={filteredResidents}
             getRowId={(row) => row.id}

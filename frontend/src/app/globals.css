@@ -45,3 +45,77 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+.weekly-table th, .weekly-table td { border: 1px solid var(--border); padding: 12px; vertical-align: top; }
+.weekly-table th { background: var(--muted); font-weight: 600; }
+.weekly-table td { white-space: pre-wrap; overflow-wrap: anywhere; }
+.print-sheet { display: none; }
+.duty-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; }
+.duty-table th, .duty-table td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.duty-table thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+.duty-table .member-name { position: sticky; left: 0; z-index: 1; min-width: 160px; background: var(--panel); text-align: left; padding: 8px; }
+.duty-table thead .member-name { z-index: 3; }
+.duty-table .duty-active { background: #d4d4d4; color: #171717; }
+.duty-table .duty-inactive { background: var(--panel); }
+.duty-table .duty-unavailable { background: var(--muted); color: var(--muted-foreground); text-align: center; }
+.duty-table .duty-cell { display: block; min-width: 30px; width: 100%; min-height: 36px; text-align: center; }
+.duty-table .duty-cell:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.duty-table caption { text-align: left; padding: 8px 0; }
+@media screen {
+  .shift-view-switch button, .schedule-toolbar button { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+  .schedule-toolbar label { font-size: 11px; }
+  .schedule-toolbar input { min-height: 30px; margin-top: 2px; padding: 3px 7px; font-size: 12px; }
+  .duty-scroll { max-height: calc(100dvh - 240px); }
+  .duty-table { font-size: 11px; line-height: 1.25; }
+  .duty-table caption { padding: 6px 8px; color: var(--muted-foreground); font-size: 10px; }
+  .duty-table thead th { height: 60px; padding: 3px 0; vertical-align: middle; }
+  .duty-table thead th:first-child { min-width: 24px; width: 24px; padding: 0; }
+  .duty-table .member-name { min-width: 104px; width: 104px; padding: 4px 6px; white-space: nowrap; }
+  .duty-table .member-role { min-width: 72px; width: 72px; }
+  .duty-table tbody td:nth-child(3) { padding: 0 5px; white-space: nowrap; font-size: 10px; }
+  .duty-table .duty-date { min-width: 26px; }
+  .duty-table .duty-group { height: 24px; padding-top: 3px; padding-bottom: 3px; font-size: 11px; }
+  .duty-table .duty-cell { min-width: 26px; min-height: 26px; height: 26px; font-size: 10px; }
+  .duty-select { display: block; width: 26px; height: 24px; margin: 1px auto 0; padding: 0 8px 0 4px; border: 1px solid transparent; background-color: transparent; color: var(--muted-foreground); font-size: 10px; line-height: 1; appearance: none; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cpath d='m1 1 2 2 2-2' fill='none' stroke='%23667466' stroke-width='1'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 3px center; }
+  .duty-select:hover, .duty-select:focus-visible { border-color: var(--border); background-color: var(--muted); color: var(--foreground); }
+  .duty-select:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  @media (max-width: 479px) { .duty-scroll { max-height: calc(100dvh - 280px); } }
+}
+@page portrait-sheet { size: A4 portrait; margin: 14mm; }
+@page landscape-sheet { size: A4 landscape; margin: 10mm; }
+@media print {
+  body { background: white !important; color: black !important; height: auto; }
+  body > :not(.print-sheet) { display: none !important; }
+  .print-sheet { display: block !important; background: white; color: black; font-family: Georgia, "Times New Roman", serif; font-size: 11pt; }
+  .print-portrait { page: portrait-sheet; }
+  .print-landscape { page: landscape-sheet; }
+  .print-sheet h1 { font-size: 16pt; font-weight: bold; text-align: center; margin: 10pt 0; }
+  .print-sheet p { margin: 6pt 0 12pt; }
+  .print-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .print-sheet th, .print-sheet td { border: 1px solid black; padding: 6pt; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+  .print-sheet th { background: #eee; font-weight: bold; }
+  .print-sheet thead { display: table-header-group; }
+  .print-sheet tr { break-inside: avoid; }
+  .print-sheet .weekly-table th:first-child { width: 19%; }
+  .print-sheet .weekly-table td { min-height: 35mm; }
+  .print-sheet .duty-table { font-size: 7pt; }
+  .print-sheet .duty-table .member-name { position: static; min-width: 0; width: 28mm; padding: 3pt; }
+  .print-sheet .duty-table th, .print-sheet .duty-table td { position: static; padding: 2pt; }
+  .print-sheet .duty-active { background: #ccc !important; color: black !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+@media print {
+  /* A whole month must fit A4 landscape, regardless of screen cell widths. */
+  .print-sheet .duty-table th, .print-sheet .duty-table td { min-width: 0; }
+}
+
+@media screen and (width < 48rem) {
+  .functions-screen .mobile-records, .functions-screen .mobile-records tbody { display: block; }
+  .functions-screen .mobile-records thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .functions-screen .mobile-records tbody tr { display: block; height: auto; padding: .75rem; border-bottom: 2px solid var(--border); }
+  .functions-screen .mobile-records tbody td { display: block; padding: .25rem 0; white-space: normal; overflow-wrap: anywhere; }
+  .functions-screen .mobile-records td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--muted-foreground); }
+  .functions-screen .mobile-records td:first-child { font-weight: 600; }
+  .functions-screen .mobile-records td .whitespace-nowrap { white-space: normal; }
+  .functions-screen input, .functions-screen select { max-width: 100%; }
+}

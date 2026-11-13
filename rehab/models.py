@@ -1,3 +1,4 @@
+import uuid
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -204,6 +205,7 @@ class AIDynamics(models.Model):
 
 
 class ResidentFunction(models.Model):
+    vacated = models.BooleanField(default=False)
     resident = models.ForeignKey(
         Resident, on_delete=models.CASCADE, related_name='functions',
         verbose_name='Резидент',
@@ -280,3 +282,47 @@ class Trip(models.Model):
         return f'{self.date}: {self.destination} ({self.participants})'
 
 
+
+
+class WeeklyDynamics(models.Model):
+    resident = models.ForeignKey(Resident, on_delete=models.CASCADE, related_name='weekly_dynamics')
+    week_start = models.DateField('Начало недели')
+    condition = models.TextField('Состояние за неделю', blank=True)
+    call_report = models.TextField('Отчёт по звонку', blank=True)
+    note = models.TextField('Примечание', blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['week_start', 'id']
+        constraints = [models.UniqueConstraint(fields=['resident', 'week_start'], name='unique_resident_week')]
+
+
+class ShiftMember(models.Model):
+    """Версия состава смены, действующая в указанный период."""
+    SHIFT_CHOICES = [(1, 'Первая смена'), (2, 'Вторая смена'), (3, 'Третья смена')]
+    member_key = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
+    full_name = models.CharField('ФИО', max_length=255)
+    role = models.CharField('Должность', max_length=100)
+    shift = models.PositiveSmallIntegerField(choices=SHIFT_CHOICES)
+    start_date = models.DateField('С даты')
+    end_date = models.DateField('По дату', null=True, blank=True)
+
+    class Meta:
+        ordering = ['shift', 'id']
+
+
+class DutyDay(models.Model):
+    date = models.DateField(unique=True)
+    shift = models.PositiveSmallIntegerField(choices=ShiftMember.SHIFT_CHOICES, null=True, blank=True)
+
+    class Meta:
+        ordering = ['date']
+
+
+class DutyException(models.Model):
+    date = models.DateField()
+    member = models.ForeignKey(ShiftMember, on_delete=models.CASCADE, related_name='duty_exceptions')
+    on_duty = models.BooleanField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['date', 'member'], name='unique_member_duty_date')]

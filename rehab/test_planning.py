@@ -1,5 +1,7 @@
 from datetime import date
+from io import StringIO
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APIClient
 from people.models import Person
@@ -137,3 +139,75 @@ class PlanningTests(TestCase):
         december = self.client.get('/api/shift-schedule/?month=2026-12').data
         self.assertNotIn(member.full_name, [row['full_name'] for row in december['members']])
         self.assertEqual(len(set(ShiftMember.objects.exclude(member_key=member.member_key).values_list('member_key', flat=True))), 18)
+
+    def test_month_has_one_row_after_edit_or_transfer_and_preserves_day_owners(self):
+        member = self.member()
+        DutyException.objects.create(member=member, date=date(2026, 11, 10), on_duty=False)
+        DutyException.objects.create(member=member, date=date(2026, 11, 20), on_duty=True)
+        revised = self.client.post(f'/api/shift-members/{member.pk}/revise/', {
+            'effective_date': '2026-11-16', 'full_name': member.full_name,
+            'role': 'консультант', 'shift': 3, 'is_lead': True,
+        }, format='json')
+        self.assertEqual(revised.status_code, 200, revised.data)
+        data = self.client.get('/api/shift-schedule/?month=2026-11').data
+        rows = [row for row in data['rows'] if row['member_key'] == str(member.member_key)]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['role'], 'консультант')
+        self.assertEqual(rows[0]['shift'], 3)
+        self.assertEqual([period['shift'] for period in rows[0]['periods']], [1, 3])
+        self.assertEqual(data['rows'].index(rows[0]), next(index for index, row in enumerate(data['rows']) if row['shift'] == 3))
+        self.assertEqual(DutyException.objects.get(date='2026-11-10').member_id, member.pk)
+        self.assertEqual(DutyException.objects.get(date='2026-11-20').member_id, revised.data['id'])
+
+    def test_duplicate_name_requires_explicit_different_person_confirmation(self):
+        member = self.member()
+        payload = {'full_name': '  СТАРОЕ   имя  ', 'role': 'волонтер', 'shift': 2, 'start_date': '2026-11-16'}
+        response = self.client.post('/api/shift-members/', payload, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('восстановите', str(response.data))
+        payload['allow_same_name'] = True
+        response = self.client.post('/api/shift-members/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotEqual(response.data['member_key'], str(member.member_key))
+
+    def test_restore_uses_existing_identity_and_keeps_gap_and_history(self):
+        member = self.member()
+        self.client.post(f'/api/shift-members/{member.pk}/leave/', {'effective_date': '2026-11-10'}, format='json')
+        payload = {'effective_date': '2026-11-16', 'full_name': member.full_name, 'role': 'волонтер', 'shift': 2}
+        restored = self.client.post(f'/api/shift-members/{member.pk}/restore/', payload, format='json')
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.assertEqual(restored.data['member_key'], str(member.member_key))
+        data = self.client.get('/api/shift-schedule/?month=2026-11').data
+        rows = [row for row in data['rows'] if row['member_key'] == str(member.member_key)]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['periods'][0]['end_date'], '2026-11-09')
+        self.assertEqual(rows[0]['periods'][1]['start_date'], '2026-11-16')
+        self.assertEqual(self.client.post(f'/api/shift-members/{member.pk}/restore/', payload, format='json').status_code, 400)
+
+    def test_roster_repair_is_explicit_idempotent_and_preserves_exceptions(self):
+        old = ShiftMember.objects.get(full_name='Валера')
+        old.end_date = date(2026, 11, 15)
+        old.save()
+        new = ShiftMember.objects.create(full_name='Валера', role='консультант', shift=3, start_date=date(2026, 11, 16))
+        DutyException.objects.create(member=old, date=date(2026, 11, 10), on_duty=False)
+        DutyException.objects.create(member=old, date=date(2026, 11, 20), on_duty=True)
+        DutyException.objects.create(member=new, date=date(2026, 11, 20), on_duty=False)
+        call_command('repair_shift_roster', stdout=StringIO())
+        self.assertEqual(ShiftMember.objects.filter(full_name='Валера').values('member_key').distinct().count(), 2)
+        call_command('repair_shift_roster', apply=True, stdout=StringIO())
+        count = ShiftMember.objects.count()
+        call_command('repair_shift_roster', apply=True, stdout=StringIO())
+        self.assertEqual(ShiftMember.objects.count(), count)
+        new.refresh_from_db()
+        self.assertEqual(new.member_key, old.member_key)
+        self.assertTrue(new.is_lead)
+        self.assertEqual(DutyException.objects.get(date='2026-11-10').member_id, old.pk)
+        self.assertFalse(DutyException.objects.get(date='2026-11-20').on_duty)
+        self.assertEqual(DutyException.objects.get(date='2026-11-20').member_id, new.pk)
+        data = self.client.get('/api/shift-schedule/?month=2026-11').data
+        self.assertEqual(len([row for row in data['rows'] if row['full_name'] == 'Валера']), 1)
+        self.assertEqual(next(row for row in data['rows'] if row['full_name'] == 'Жармухан')['role'], 'волонтер')
+        departed = next(row for row in data['rows'] if row['full_name'] == 'Жандос')
+        self.assertEqual(departed['end_date'], '2026-11-15')
+        december = self.client.get('/api/shift-schedule/?month=2026-12').data
+        self.assertNotIn('Жандос', [row['full_name'] for row in december['rows']])

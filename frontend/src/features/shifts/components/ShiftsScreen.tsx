@@ -13,6 +13,7 @@ import { getSchedule, leaveMember, listMembers, saveMember, saveMonth, setDuty, 
 const shifts = [1, 2, 3];
 const field = "mt-1 block w-full border border-border bg-panel p-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 const activeOn = (member: ShiftMember, day: string) => member.start_date <= day && (!member.end_date || member.end_date >= day);
+const normalizeName = (name: string) => name.trim().toLocaleLowerCase("ru-RU").replaceAll("ё", "е").replace(/\s+/g, " ");
 const monthTitle = (month: string) => new Date(`${month}-01T12:00:00Z`).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export function ShiftsScreen() {
@@ -26,7 +27,8 @@ export function ShiftsScreen() {
   const [rosterDate, setRosterDate] = useState(today);
   const [editing, setEditing] = useState(false);
   const [memberId, setMemberId] = useState<number>();
-  const [form, setForm] = useState<MemberInput>({ full_name: "", role: "волонтер", shift: 1, start_date: today });
+  const [restoring, setRestoring] = useState(false);
+  const [form, setForm] = useState<MemberInput>({ full_name: "", role: "волонтер", is_lead: false, shift: 1, start_date: today });
   const schedule = useQuery({ queryKey: ["shifts", "schedule", month], queryFn: () => getSchedule(month) });
   const current = useQuery({ queryKey: ["shifts", "schedule", today.slice(0, 7)], queryFn: () => getSchedule(today.slice(0, 7)) });
   const next = useQuery({ queryKey: ["shifts", "schedule", tomorrow.slice(0, 7)], queryFn: () => getSchedule(tomorrow.slice(0, 7)) });
@@ -45,8 +47,8 @@ export function ShiftsScreen() {
     onMutate: () => setNotice(""),
   });
   const memberSave = useMutation({
-    mutationFn: () => saveMember(form, memberId),
-    onSuccess: async () => { await refresh(); setEditing(false); setNotice("Состав смены обновлён с выбранной даты."); },
+    mutationFn: () => saveMember(form, memberId, restoring),
+    onSuccess: async () => { await refresh(); setEditing(false); setNotice("Состав и график обновлены. История дежурств сохранена."); },
   });
   const leaving = useMutation({
     mutationFn: (member: ShiftMember) => leaveMember(member.id, rosterDate),
@@ -54,9 +56,10 @@ export function ShiftsScreen() {
   });
   const busy = change.isPending || memberSave.isPending || leaving.isPending;
   const error = change.error ?? memberSave.error ?? leaving.error;
-  function editMember(member?: ShiftMember) {
+  function editMember(member?: ShiftMember, restore = false) {
     memberSave.reset(); leaving.reset(); setNotice(""); setMemberId(member?.id);
-    setForm({ full_name: member?.full_name ?? "", role: member?.role ?? "волонтер", shift: member?.shift ?? 1, start_date: rosterDate });
+    setRestoring(restore);
+    setForm({ full_name: member?.full_name ?? "", role: member?.role ?? "волонтер", is_lead: restore ? false : member?.is_lead ?? false, shift: member?.shift ?? 1, start_date: rosterDate });
     setEditing(true);
   }
   function moveMonth(amount: number) {
@@ -66,6 +69,12 @@ export function ShiftsScreen() {
     if (value >= "1900-01" && value <= "9998-12") { setMonth(value); setCell(null); setNotice(""); change.reset(); }
   }
   const data = schedule.data;
+  const matchingMembers = [...new Map(
+    members.data?.filter(member => normalizeName(member.full_name) === normalizeName(form.full_name))
+      .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id - b.id)
+      .map(member => [member.member_key, member]),
+  ).values()];
+  const duplicateName = !memberId && matchingMembers.length > 0 && !form.allow_same_name;
   const exceptionMap = new Map(data?.exceptions.map(item => [`${item.member_id}:${item.date}`, item.on_duty]));
   const scheduleTable = (print = false) => <table className="duty-table">
     <caption>{print ? "Серый фон и «Д» — дежурство. «×» — снят с дежурства разово." : "Серый и «Д» — дежурство · Нажмите ячейку для замены · Изменения сохраняются сразу"}</caption>
@@ -82,19 +91,20 @@ export function ShiftsScreen() {
     <tbody>{shifts.map(shift => renderShiftRows(shift, print))}</tbody>
   </table>;
   function renderShiftRows(shift: number, print: boolean) {
-    const roster = data?.members.filter(member => member.shift === shift) ?? [];
+    const roster = data?.rows.filter(member => member.shift === shift) ?? [];
     return <Fragment key={shift}>
       <tr><th colSpan={(data?.days.length ?? 0) + 3} scope="rowgroup" className="duty-group bg-muted px-2 text-left">Смена {shift}</th></tr>
       {!roster.length && <tr><td colSpan={(data?.days.length ?? 0) + 3} className="p-3 text-muted-foreground">В этом месяце участников нет</td></tr>}
-      {roster.map(member => <tr key={member.id}>
-        <td className="px-2 text-center">{(data?.members.findIndex(row => row.id === member.id) ?? 0) + 1}</td><th scope="row" className="member-name font-medium">{member.full_name}</th><td className="px-2">{member.role}</td>
+      {roster.map(member => <tr key={member.member_key}>
+        <td className="px-2 text-center">{(data?.rows.findIndex(row => row.member_key === member.member_key) ?? 0) + 1}</td><th scope="row" className="member-name font-medium">{member.full_name}</th><td className="px-2">{member.role}</td>
         {data?.days.map(day => {
-          const active = activeOn(member, day.date);
-          const exception = exceptionMap.get(`${member.id}:${day.date}`);
-          const duty = active && (exception ?? day.shift === member.shift);
+          const period = member.periods.findLast(item => activeOn(item, day.date));
+          const active = Boolean(period);
+          const exception = period ? exceptionMap.get(`${period.id}:${day.date}`) : undefined;
+          const duty = active && (exception ?? day.shift === period?.shift);
           const symbol = !active ? "—" : duty ? "Д" : exception === false ? "×" : "";
           return <td key={day.date} className={!active ? "duty-unavailable" : duty ? "duty-active" : "duty-inactive"}>
-            {print ? symbol : <button type="button" className="duty-cell" aria-pressed={duty} disabled={!active || busy} aria-label={`${member.full_name}, ${formatDate(day.date)}: ${!active ? "не в составе" : duty ? "дежурит" : "не дежурит"}`} onClick={() => { change.reset(); setCell({ date: day.date, member }); setNotice(""); }}>{symbol}</button>}
+            {print ? symbol : <button type="button" className="duty-cell" aria-pressed={duty} disabled={!active || busy} aria-label={`${member.full_name}, ${formatDate(day.date)}: ${!active ? "не в составе" : duty ? `дежурит, смена ${period?.shift}` : "не дежурит"}`} onClick={() => { if (period) { change.reset(); setCell({ date: day.date, member: period }); setNotice(""); } }}>{symbol}</button>}
           </td>;
         })}
       </tr>)}
@@ -128,17 +138,28 @@ export function ShiftsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-3"><label className="text-sm">Состав на дату<input className={field} type="date" value={rosterDate} disabled={editing || busy} onChange={e => { if (e.target.value) { setRosterDate(e.target.value); setNotice(""); } }} /></label><Button disabled={!members.isSuccess || editing || busy} onClick={() => editMember()}>Добавить участника</Button></div>
       <p className="text-sm text-muted-foreground">Выберите дату, с которой действует изменение. Уход и перевод сохраняют прежний состав в истории.</p>
       {editing && <Panel><form onSubmit={e => { e.preventDefault(); memberSave.mutate(); }} className="grid gap-4">
-        <h2 className="font-semibold">{memberId ? "Изменить участника" : "Новый участник"}</h2>
+        <h2 className="font-semibold">{restoring ? "Восстановить участника" : memberId ? "Редактировать участника" : "Новый участник"}</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="text-sm">ФИО<input className={field} autoFocus required maxLength={255} value={form.full_name} disabled={busy} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label>
+          <label className="text-sm">ФИО<input className={field} autoFocus required maxLength={255} value={form.full_name} disabled={busy} onChange={e => setForm({ ...form, full_name: e.target.value, allow_same_name: false })} /></label>
           <label className="text-sm">Должность<input className={field} list="shift-roles" required maxLength={100} value={form.role} disabled={busy} onChange={e => setForm({ ...form, role: e.target.value })} /><datalist id="shift-roles"><option value="консультант" /><option value="интерн" /><option value="волонтер" /></datalist></label>
           <label className="text-sm">Смена<select className={field} value={form.shift} disabled={busy} onChange={e => setForm({ ...form, shift: Number(e.target.value) })}>{shifts.map(shift => <option key={shift} value={shift}>Смена {shift}</option>)}</select></label>
           <label className="text-sm">Действует с<input className={field} type="date" required value={form.start_date} disabled={busy} onChange={e => setForm({ ...form, start_date: e.target.value })} /></label>
         </div>
-        <div className="flex gap-2"><Button type="submit" disabled={busy || !form.full_name.trim() || !form.role.trim()}>{memberSave.isPending ? "Сохранение…" : "Сохранить"}</Button><Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>Отмена</Button></div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_lead} disabled={busy} onChange={e => setForm({ ...form, is_lead: e.target.checked })} />Первым в списке смены</label>
+        {!memberId && matchingMembers.length > 0 && <div className="border border-border p-3 text-sm">
+          <p>Участник с таким именем уже есть. Выберите существующую запись, чтобы сохранить историю без дублей.</p>
+          {matchingMembers.map(member => {
+            const versions = members.data?.filter(item => item.member_key === member.member_key) ?? [];
+            const active = versions.find(item => activeOn(item, form.start_date));
+            const future = versions.some(item => item.start_date > form.start_date && (!item.end_date || item.end_date >= item.start_date));
+            return <div key={member.member_key} className="mt-2 flex flex-wrap items-center gap-2"><span>{member.full_name} · смена {active?.shift ?? member.shift} · {active ? "в составе" : future ? "есть запланированное участие" : "ушёл"}</span><Button variant="secondary" disabled={busy || (!active && future)} onClick={() => { const date = form.start_date; editMember(active ?? member, !active); setForm(previous => ({ ...previous, start_date: date })); }}>{active ? "Редактировать" : "Восстановить"}</Button></div>;
+          })}
+          <label className="mt-3 flex items-center gap-2"><input type="checkbox" checked={form.allow_same_name ?? false} disabled={busy} onChange={e => setForm({ ...form, allow_same_name: e.target.checked })} />Это другой человек с таким же именем</label>
+        </div>}
+        <div className="flex gap-2"><Button type="submit" disabled={busy || duplicateName || !form.full_name.trim() || !form.role.trim()}>{memberSave.isPending ? "Сохранение…" : restoring ? "Восстановить" : "Сохранить"}</Button><Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>Отмена</Button></div>
       </form></Panel>}
       <FetchState isPending={members.isPending} error={members.error}>
-        <div className="grid gap-4 lg:grid-cols-3">{shifts.map(shift => <Panel key={shift}><h2 className="mb-3 text-lg font-semibold">Смена {shift}</h2><ul className="divide-y divide-border">{members.data?.filter(member => member.shift === shift && activeOn(member, rosterDate)).map(member => <li key={member.id} className="py-3"><p className="font-medium">{member.full_name}</p><p className="text-sm text-muted-foreground">{member.role}</p><div className="mt-2 flex flex-wrap gap-1"><Button variant="secondary" disabled={busy || editing} onClick={() => editMember(member)}>Изменить / перевести</Button><Button variant="ghost" disabled={busy || editing} onClick={() => {
+        <div className="grid gap-4 lg:grid-cols-3">{shifts.map(shift => <Panel key={shift}><h2 className="mb-3 text-lg font-semibold">Смена {shift}</h2><ul className="divide-y divide-border">{members.data?.filter(member => member.shift === shift && activeOn(member, rosterDate)).sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id).map(member => <li key={member.id} className="py-3"><p className="font-medium">{member.full_name}</p><p className="text-sm text-muted-foreground">{member.role}</p><div className="mt-2 flex flex-wrap gap-1"><Button variant="secondary" disabled={busy || editing} onClick={() => editMember(member)}>Редактировать</Button><Button variant="ghost" disabled={busy || editing} onClick={() => {
           if (window.confirm(`Убрать ${member.full_name} из состава с ${formatDate(rosterDate)}? Прошлые дежурства сохранятся.`)) leaving.mutate(member);
         }}>Ушёл</Button></div></li>)}</ul>{!members.data?.some(member => member.shift === shift && activeOn(member, rosterDate)) && <p className="text-sm text-muted-foreground">Нет участников на выбранную дату.</p>}</Panel>)}</div>
       </FetchState>

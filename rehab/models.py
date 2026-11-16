@@ -303,6 +303,7 @@ class ShiftMember(models.Model):
     member_key = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
     full_name = models.CharField('ФИО', max_length=255)
     role = models.CharField('Должность', max_length=100)
+    is_lead = models.BooleanField('Старший смены', default=False)
     shift = models.PositiveSmallIntegerField(choices=SHIFT_CHOICES)
     start_date = models.DateField('С даты')
     end_date = models.DateField('По дату', null=True, blank=True)

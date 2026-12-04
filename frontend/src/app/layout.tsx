@@ -32,9 +32,11 @@ export default function RootLayout({
   return (
     <html
       lang="ru"
+      suppressHydrationWarning
       className={`${sans.variable} ${serif.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-background font-sans text-foreground">
+        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('family-rehab-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}` }} />
         <AppProviders>
           <AppShell>{children}</AppShell>
         </AppProviders>

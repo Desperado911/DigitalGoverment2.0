@@ -1,4 +1,5 @@
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError
 
 from access.permissions import IsAdminOrChief, IsConsultantOrAbove, IsStaffLevel
 from access.rules import is_consultant_or_above
@@ -17,6 +18,11 @@ class PersonViewSet(viewsets.ModelViewSet):
     не дублируем правила, только интерфейс другой.
     """
     serializer_class = PersonSerializer
+
+    def perform_destroy(self, instance):
+        if hasattr(instance, 'user'):
+            raise ValidationError('У человека есть аккаунт. Отключите его в разделе «Доступы», чтобы сохранить историю.')
+        super().perform_destroy(instance)
 
     def get_permissions(self):
         if self.action == 'destroy':
@@ -54,3 +60,8 @@ class StatusHistoryViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(assigned_by=self.request.user)
+
+    def perform_destroy(self, instance):
+        if hasattr(instance.person, 'user'):
+            raise ValidationError('История роли сотрудника с аккаунтом сохраняется. Измените текущую роль через «Доступы».')
+        super().perform_destroy(instance)

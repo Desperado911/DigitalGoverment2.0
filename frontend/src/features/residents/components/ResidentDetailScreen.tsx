@@ -14,6 +14,7 @@ import { formatDate } from "@/shared/utils/format-date";
 import { EditResidentForm } from "./EditResidentForm";
 import { WeeklyDynamicsPanel } from "./WeeklyDynamicsPanel";
 import { TaskItemRow } from "./TaskItemRow";
+import { TaskPrintButton } from "./TaskPrintButton";
 import { createTask } from "../api/create-task";
 import { archiveResident, unarchiveResident } from "../api/archive-resident";
 import {
@@ -338,7 +339,10 @@ export function ResidentDetailScreen({
 
       {activeTab === "tasks" ? (
         <Panel>
-          <PanelTitle>Задания</PanelTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PanelTitle>Задания</PanelTitle>
+            <TaskPrintButton key={residentId} residentId={residentId} disabled={!resident.data || tasks.isPending || Boolean(tasks.error) || !residentTasks.length} />
+          </div>
           <div className="mt-4">
             <div className="mb-4">
               {isCreatingTask ? (

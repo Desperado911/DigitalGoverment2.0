@@ -1,5 +1,7 @@
 from django.db.models import Q
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -70,6 +72,21 @@ class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.select_related('resident__person', 'created_by')
     serializer_class = TaskSerializer
     permission_classes = [IsStaffLevel]
+
+    @action(detail=False, methods=['get'], url_path='print-sheet')
+    def print_sheet(self, request):
+        resident_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('resident'))
+        resident = get_object_or_404(Resident.objects.select_related('person'), pk=resident_id)
+        tasks = self.get_queryset().filter(resident=resident).prefetch_related('acceptance_records').order_by('issue_date', 'id')
+        return Response({
+            'resident_name': resident.person.full_name,
+            'tasks': [{
+                'id': task.pk,
+                'title': task.title,
+                'issue_date': task.issue_date,
+                'records': TaskAcceptanceRecordSerializer(task.acceptance_records.all(), many=True).data,
+            } for task in tasks],
+        })
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)

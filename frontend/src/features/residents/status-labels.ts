@@ -5,6 +5,8 @@ const labels: Record<string, string> = {
   consultant: "Консультант",
   senior_consultant: "Старший консультант",
   chief: "Начальник",
+  director: "Директор",
+  program_lead: "Руководитель программы",
   admin: "Админ",
 };
 

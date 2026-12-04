@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 
 import { logout, useMe, type Me } from "@/features/auth";
 import { Button } from "@/shared/components/Button";
+import { ThemeControl } from "@/shared/components/ThemeControl";
 import { cn } from "@/shared/lib/cn";
 
 interface AppShellProps {
@@ -26,6 +27,7 @@ const navItems: NavItem[] = [
   { href: "/shifts", label: "Смены", visible: () => true },
   { href: "/lectures", label: "График лекций", visible: () => true },
   { href: "/trips", label: "График выездов", visible: () => true },
+  { href: "/access", label: "Доступы", visible: me => me.can_manage_users },
 ];
 
 export function AppShell({ children }: AppShellProps) {
@@ -40,6 +42,7 @@ export function AppShell({ children }: AppShellProps) {
   if (!me.data || pathname === "/login") {
     return (
       <div className="min-h-screen w-full px-4 py-6 sm:px-8 md:px-12 max-w-7xl mx-auto">
+        <div className="mb-4 flex justify-end"><ThemeControl /></div>
         {children}
       </div>
     );
@@ -48,7 +51,7 @@ export function AppShell({ children }: AppShellProps) {
   const items = navItems.filter((item) => item.visible(me.data));
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden">
+    <div className="app-shell flex min-h-screen w-full overflow-x-hidden">
       {/* Затемнение фона на мобильном при открытой панели */}
       <div
         className={cn(
@@ -69,7 +72,7 @@ export function AppShell({ children }: AppShellProps) {
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
           <div>
-            <p className="font-serif text-lg font-semibold tracking-tight">Family Rehab</p>
+            <p className="text-lg font-semibold tracking-tight">Family Rehab<span className="brand-dot" aria-hidden="true" /></p>
             <p className="text-xs text-muted-foreground">Внутренний журнал</p>
           </div>
           {/* Кнопка сворачивания */}
@@ -99,11 +102,12 @@ export function AppShell({ children }: AppShellProps) {
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "px-4 py-2.5 text-sm transition-colors",
+                  "app-nav-link px-4 py-2.5 text-sm transition-colors",
                   active
                     ? "bg-muted font-medium text-foreground"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
+                aria-current={active ? "page" : undefined}
               >
                 {item.label}
               </Link>
@@ -146,13 +150,13 @@ export function AppShell({ children }: AppShellProps) {
               </svg>
             </button>
             <div className="flex items-center gap-2">
-              <span className="font-serif text-base font-semibold text-foreground">Family Rehab</span>
-              <span className="text-xs text-muted-foreground hidden sm:inline">· Внутренний журнал</span>
+              <span className="text-sm font-medium text-muted-foreground">{items.find(item => item.href === "/" ? pathname === "/" : pathname.startsWith(item.href))?.label ?? "Family Rehab"}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-medium text-foreground">{me.data.full_name ?? me.data.username}</span>
+            <ThemeControl />
+            <span className="ml-2 hidden font-medium text-foreground sm:inline">{me.data.full_name ?? me.data.username}</span>
             <span className="text-muted-foreground hidden sm:inline">
               ({me.data.current_status_display ?? "сотрудник"})
             </span>

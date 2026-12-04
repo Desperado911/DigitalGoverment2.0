@@ -77,10 +77,10 @@ export function ShiftsScreen() {
   const duplicateName = !memberId && matchingMembers.length > 0 && !form.allow_same_name;
   const exceptionMap = new Map(data?.exceptions.map(item => [`${item.member_id}:${item.date}`, item.on_duty]));
   const scheduleTable = (print = false) => <table className="duty-table">
-    <caption>{print ? "Серый фон и «Д» — дежурство. «×» — снят с дежурства разово." : "Серый и «Д» — дежурство · Нажмите ячейку для замены · Изменения сохраняются сразу"}</caption>
+    <caption>{print ? "Серый фон и «Д» — дежурство. «×» — снят с дежурства разово." : "Д — дежурство · × — разовая отмена · Нажмите ячейку, чтобы изменить дежурство"}</caption>
     <thead><tr>
       <th scope="col" className="w-8 p-2">№</th><th scope="col" className="member-name">ФИО</th><th scope="col" className={print ? "w-20" : "member-role px-2"}>Должность</th>
-      {data?.days.map(day => <th scope="col" key={day.date} className="duty-date text-center">
+      {data?.days.map(day => <th scope="col" key={day.date} data-today={day.date === today || undefined} className="duty-date text-center">
         <span className={day.date === today ? "font-bold underline" : ""}>{Number(day.date.slice(-2))}</span>
         <span className="block text-[10px] font-normal">{new Date(`${day.date}T12:00:00Z`).toLocaleDateString("ru-RU", { weekday: "short", timeZone: "UTC" })}</span>
         {!print && <select aria-label={`Дежурная смена ${formatDate(day.date)}`} className="duty-select" value={day.shift ?? ""} disabled={busy} onChange={e => change.mutate({ kind: "day", date: day.date, shift: e.target.value ? Number(e.target.value) : null })}>
@@ -93,7 +93,7 @@ export function ShiftsScreen() {
   function renderShiftRows(shift: number, print: boolean) {
     const roster = data?.rows.filter(member => member.shift === shift) ?? [];
     return <Fragment key={shift}>
-      <tr><th colSpan={(data?.days.length ?? 0) + 3} scope="rowgroup" className="duty-group bg-muted px-2 text-left">Смена {shift}</th></tr>
+      <tr><th colSpan={(data?.days.length ?? 0) + 3} scope="rowgroup" className="duty-group bg-muted px-2 text-left">Смена {shift}<span className="duty-group-count">{roster.length} чел.</span></th></tr>
       {!roster.length && <tr><td colSpan={(data?.days.length ?? 0) + 3} className="p-3 text-muted-foreground">В этом месяце участников нет</td></tr>}
       {roster.map(member => <tr key={member.member_key}>
         <td className="px-2 text-center">{(data?.rows.findIndex(row => row.member_key === member.member_key) ?? 0) + 1}</td><th scope="row" className="member-name font-medium">{member.full_name}</th><td className="px-2">{member.role}</td>
@@ -113,9 +113,9 @@ export function ShiftsScreen() {
   const currentShift = current.data?.days.find(day => day.date === today)?.shift;
   const tomorrowShift = next.data?.days.find(day => day.date === tomorrow)?.shift;
   return <div className="shifts-screen flex flex-col gap-3">
-    <div><h1 className="text-xl font-semibold">Смены</h1><p className="text-xs text-muted-foreground">Три смены · двое суток дежурства, четверо суток отдыха</p></div>
+    <div className="shifts-heading"><p className="shifts-eyebrow">Команда и дежурства</p><h1 className="text-xl font-semibold">Смены</h1><p className="text-xs text-muted-foreground">Три смены · двое суток дежурства, четверо суток отдыха</p></div>
     <div className="shifts-summary flex flex-wrap gap-x-4 gap-y-1">
-      {[["Сегодня", today, currentShift], ["Завтра", tomorrow, tomorrowShift]].map(([label, day, shift]) => <p key={String(label)} className="text-xs"><span className="text-muted-foreground">{label}, {formatDate(String(day))}: </span><strong className="font-semibold">{shift === undefined ? "Загрузка…" : shift === null ? "Смена не назначена" : `смена ${shift}`}</strong></p>)}
+      {[["Сегодня", today, currentShift], ["Завтра", tomorrow, tomorrowShift]].map(([label, day, shift]) => <p key={String(label)} className="shift-summary-item text-xs"><span className="text-muted-foreground">{label}, {formatDate(String(day))}</span><strong className="font-semibold">{shift === undefined ? "Загрузка…" : shift === null ? "Смена не назначена" : `Смена ${shift}`}</strong></p>)}
     </div>
     <div className="shift-view-switch flex gap-1.5" role="group" aria-label="Представление смен"><Button variant={tab === "schedule" ? "primary" : "secondary"} aria-pressed={tab === "schedule"} onClick={() => { setTab("schedule"); setCell(null); }}>График дежурств</Button><Button variant={tab === "members" ? "primary" : "secondary"} aria-pressed={tab === "members"} onClick={() => { setTab("members"); setCell(null); }}>Состав смен</Button></div>
     {(current.error || next.error) && <p role="alert" className="text-sm text-risk">Не удалось загрузить текущие дежурства. Обновите страницу.</p>}
@@ -131,7 +131,7 @@ export function ShiftsScreen() {
         [true, "Назначить дежурство"], [false, "Снять с дежурства"], [null, "По графику смены"],
       ] as const).map(([on_duty, label]) => <Button variant="secondary" key={label} disabled={busy} onClick={() => change.mutate({ kind: "exception", date: cell.date, member: cell.member.id, on_duty })}>{label}</Button>)}</div></Panel>}
       <FetchState isPending={schedule.isPending} error={schedule.error}>
-        {data && <div className="duty-scroll overflow-auto border-l border-t border-border">{scheduleTable()}</div>}
+        {data && <div className="duty-scroll overflow-auto border-l border-t border-border" tabIndex={0} role="region" aria-label={`График дежурств, ${monthTitle(month)}`}>{scheduleTable()}</div>}
       </FetchState>
       {data && <PrintSheet landscape><h1>График дежурств смен</h1><p>{monthTitle(month)}</p>{scheduleTable(true)}</PrintSheet>}
     </> : <>

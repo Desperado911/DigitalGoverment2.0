@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 
 from access.rules import is_admin_or_chief, is_consultant_or_above, is_staff_level
 
@@ -12,13 +13,13 @@ class StatusHistoryInline(admin.TabularInline):
     readonly_fields = ('created_at',)
 
     def has_add_permission(self, request, obj=None):
-        return request.user.is_superuser or is_admin_or_chief(request.user)
+        return request.user.is_superuser
 
     def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser or is_admin_or_chief(request.user)
+        return request.user.is_superuser
 
     def has_delete_permission(self, request, obj=None):
-        return request.user.is_superuser or is_admin_or_chief(request.user)
+        return False
 
 
 @admin.register(Person)
@@ -42,7 +43,14 @@ class PersonAdmin(admin.ModelAdmin):
         return request.user.is_superuser or is_consultant_or_above(request.user)
 
     def has_delete_permission(self, request, obj=None):
+        if obj is not None and hasattr(obj, 'user'):
+            return False
         return request.user.is_superuser or is_admin_or_chief(request.user)
+
+    def delete_queryset(self, request, queryset):
+        if queryset.filter(user__isnull=False).exists():
+            raise PermissionDenied('Нельзя удалять карточки людей с аккаунтами. Используйте отключение доступа.')
+        super().delete_queryset(request, queryset)
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
@@ -66,13 +74,13 @@ class StatusHistoryAdmin(admin.ModelAdmin):
         return self.has_module_permission(request)
 
     def has_add_permission(self, request):
-        return request.user.is_superuser or is_admin_or_chief(request.user)
+        return request.user.is_superuser
 
     def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser or is_admin_or_chief(request.user)
+        return request.user.is_superuser
 
     def has_delete_permission(self, request, obj=None):
-        return request.user.is_superuser or is_admin_or_chief(request.user)
+        return False
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)

@@ -23,6 +23,7 @@ export const meSchema = z.object({
   is_staff_level: z.boolean(),
   is_consultant_or_above: z.boolean(),
   is_admin_or_chief: z.boolean(),
+  can_manage_users: z.boolean().default(false),
 });
 
 export type Me = z.infer<typeof meSchema>;

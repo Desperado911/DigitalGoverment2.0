@@ -1,5 +1,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db import transaction
+from django.utils.crypto import salted_hmac
 
 
 class User(AbstractUser):
@@ -11,6 +13,9 @@ class User(AbstractUser):
     (python manage.py createsuperuser) без карточки — но для реального
     сотрудника person обязательно нужно проставить в админке.
     """
+    auth_version = models.PositiveIntegerField(default=0, editable=False)
+    can_manage_accounts = models.BooleanField('Управляет доступами сотрудников', default=False)
+
     person = models.OneToOneField(
         'people.Person', on_delete=models.CASCADE,
         related_name='user', null=True, blank=True,
@@ -36,4 +41,25 @@ class User(AbstractUser):
             from people.models import STATUS_LEVELS, Status
             if self.person.status_level >= STATUS_LEVELS[Status.VOLUNTEER]:
                 self.is_staff = True
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            if not self._state.adding:
+                previous = type(self).objects.select_for_update().filter(pk=self.pk).values('password', 'is_active', 'can_manage_accounts', 'auth_version').first()
+                fields = kwargs.get('update_fields')
+                changed = previous and any(
+                    (fields is None or field in fields) and previous[field] != getattr(self, field)
+                    for field in ('password', 'is_active', 'can_manage_accounts')
+                )
+                if changed:
+                    self.auth_version = previous['auth_version'] + 1
+                    if fields is not None:
+                        kwargs['update_fields'] = set(fields) | {'auth_version'}
+                elif previous:
+                    # Сохранение старого экземпляра не должно отменять отзыв входов.
+                    self.auth_version = max(self.auth_version, previous['auth_version'])
+            super().save(*args, **kwargs)
+
+    def _get_session_auth_hash(self, secret=None):
+        return salted_hmac(
+            'accounts.User.session_auth_hash', f'{self.password}:{self.auth_version}',
+            secret=secret, algorithm='sha256',
+        ).hexdigest()

@@ -3,6 +3,7 @@ from rest_framework import serializers
 from access.rules import is_admin_or_chief, is_consultant_or_above, is_staff_level
 
 from .models import User
+from .access_management import can_manage_users
 
 
 class MeSerializer(serializers.ModelSerializer):
@@ -21,6 +22,7 @@ class MeSerializer(serializers.ModelSerializer):
     is_staff_level = serializers.SerializerMethodField()
     is_consultant_or_above = serializers.SerializerMethodField()
     is_admin_or_chief = serializers.SerializerMethodField()
+    can_manage_users = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -28,6 +30,7 @@ class MeSerializer(serializers.ModelSerializer):
             'id', 'username', 'full_name', 'current_status', 'current_status_display',
             'can_accept_tasks', 'is_superuser',
             'is_staff_level', 'is_consultant_or_above', 'is_admin_or_chief',
+            'can_manage_users',
         )
 
     def _person(self, obj):
@@ -55,3 +58,6 @@ class MeSerializer(serializers.ModelSerializer):
 
     def get_is_admin_or_chief(self, obj):
         return obj.is_superuser or is_admin_or_chief(obj)
+
+    def get_can_manage_users(self, obj):
+        return can_manage_users(obj)

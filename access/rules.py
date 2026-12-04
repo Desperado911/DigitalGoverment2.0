@@ -8,6 +8,8 @@ from people.models import Status
 def _level(user):
     if user.is_superuser:
         return 999
+    if getattr(user, 'can_manage_accounts', False):
+        return 998
     if not getattr(user, 'person_id', None):
         return -1
     return user.person.status_level

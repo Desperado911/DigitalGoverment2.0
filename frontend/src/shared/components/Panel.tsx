@@ -13,7 +13,7 @@ export function Panel({
 }: PanelProps) {
   return (
     <Component
-      className={cn("border border-border bg-panel p-3 sm:p-5", className)}
+      className={cn("rounded-2xl border border-border bg-panel p-3 sm:p-5", className)}
       {...props}
     />
   );
@@ -26,7 +26,7 @@ export function PanelTitle({
   return (
     <h2
       className={cn(
-        "font-serif text-xl font-semibold tracking-tight text-foreground",
+        "text-xl font-semibold tracking-tight text-foreground",
         className,
       )}
       {...props}

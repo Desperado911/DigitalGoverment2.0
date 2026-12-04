@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import F
 from django.utils import timezone
 
 
@@ -14,6 +15,8 @@ class Status(models.TextChoices):
     CONSULTANT = 'consultant', 'Консультант'
     SENIOR_CONSULTANT = 'senior_consultant', 'Старший консультант'
     CHIEF = 'chief', 'Начальник'
+    DIRECTOR = 'director', 'Директор'
+    PROGRAM_LEAD = 'program_lead', 'Руководитель программы'
     ADMIN = 'admin', 'Админ'
 
 
@@ -27,6 +30,8 @@ STATUS_LEVELS = {
     Status.CONSULTANT: 2,
     Status.SENIOR_CONSULTANT: 3,
     Status.CHIEF: 4,
+    Status.DIRECTOR: 5,
+    Status.PROGRAM_LEAD: 4,
     Status.ADMIN: 5,
 }
 
@@ -118,6 +123,11 @@ class StatusHistory(models.Model):
             ).exclude(pk=self.pk).update(end_date=self.start_date)
 
             Person.objects.filter(pk=self.person_id).update(current_status=self.status)
+            # Роль могла измениться и через техническую админку: старые входы
+            # не должны оставаться действительными после такого изменения.
+            from django.apps import apps as django_apps
+            UserModel = django_apps.get_model(settings.AUTH_USER_MODEL)
+            UserModel.objects.filter(person_id=self.person_id).update(auth_version=F('auth_version') + 1)
 
             # Если новый статус — волонтёр и выше, а у человека уже есть
             # логин (accounts.User) — сразу открываем ему вход в /admin/.

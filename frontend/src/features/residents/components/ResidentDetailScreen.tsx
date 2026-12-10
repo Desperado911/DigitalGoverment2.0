@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/shared/components/Button";
 import { DataTable } from "@/shared/components/DataTable";
 import { FetchState } from "@/shared/components/FetchState";
+import { LoadingIndicator } from "@/shared/components/LoadingIndicator";
 import { Panel, PanelTitle } from "@/shared/components/Panel";
 import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
@@ -233,7 +234,16 @@ export function ResidentDetailScreen({
             </div>
           </div>
         ) : null}
-        <FetchState isPending={resident.isPending} error={resident.error}>
+        <FetchState
+          isPending={resident.isPending}
+          error={resident.error}
+          pendingContent={
+            <div className="flex min-h-32 items-center justify-center gap-3 text-sm text-muted-foreground" role="status">
+              <LoadingIndicator className="size-7" />
+              <span>Загружаем карточку…</span>
+            </div>
+          }
+        >
           {resident.data ? (
             isEditing ? (
               <div className="mt-4">

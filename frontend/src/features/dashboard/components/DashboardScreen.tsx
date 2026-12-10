@@ -10,10 +10,13 @@ import { FetchState } from "@/shared/components/FetchState";
 import { Panel, PanelTitle } from "@/shared/components/Panel";
 import { TextField } from "@/shared/components/TextField";
 import { formatDate } from "@/shared/utils/format-date";
-
-import { updateResident } from "@/features/residents/api/update-resident";
-import { archiveResident, unarchiveResident } from "@/features/residents/api/archive-resident";
-import { CreateResidentForm } from "@/features/residents/components/CreateResidentForm";
+import {
+  ResidentOpenLink,
+  updateResident,
+  archiveResident,
+  unarchiveResident,
+  CreateResidentForm,
+} from "@/features/residents";
 import { residentKeys } from "@/features/residents/queries";
 import type { Resident } from "@/features/residents/schemas";
 import { getDashboardSummary } from "../api/get-dashboard-summary";
@@ -636,14 +639,17 @@ export function DashboardScreen() {
                       key: "id",
                       header: "",
                       cell: (row) => (
-                        <button
-                          type="button"
-                          onClick={() => setArchiveTarget(row)}
-                          className="whitespace-nowrap text-xs text-muted-foreground hover:text-amber-600 transition-colors"
-                          title="Отправить в архив"
-                        >
-                          В архив
-                        </button>
+                        <div className="resident-row-actions">
+                          <ResidentOpenLink residentId={row.id} />
+                          <button
+                            type="button"
+                            onClick={() => setArchiveTarget(row)}
+                            className="resident-archive-button"
+                            title="Отправить в архив"
+                          >
+                            В архив
+                          </button>
+                        </div>
                       ),
                     },
                   ]}

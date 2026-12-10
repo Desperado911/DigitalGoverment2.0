@@ -1,5 +1,9 @@
 export { ResidentsScreen } from "./components/ResidentsScreen";
 export { ResidentDetailScreen } from "./components/ResidentDetailScreen";
+export { ResidentOpenLink } from "./components/ResidentOpenLink";
+export { CreateResidentForm } from "./components/CreateResidentForm";
+export { updateResident } from "./api/update-resident";
+export { archiveResident, unarchiveResident } from "./api/archive-resident";
 export { useResidentList, useTaskList } from "./hooks/useResidentQueries";
 export { WeeklyDynamicsScreen } from "./components/WeeklyDynamicsScreen";
 export { listResidents } from "./api/residents";
